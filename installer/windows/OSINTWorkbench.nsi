@@ -165,6 +165,7 @@ Section "Install Corvus" SEC_MAIN
     Abort
   bundle_ready:
 
+  Delete "$INSTDIR\logs\install-error.txt"
   DetailPrint "Checking prerequisites, installing the application checkout and starting Docker services..."
   ${If} ${Silent}
     ; The bootstrap writes a transcript. Silent mode has no details list for the build output.
@@ -179,6 +180,7 @@ Section "Install Corvus" SEC_MAIN
     nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\installer\Bootstrap-OSINTWorkbench.ps1" -BundlePath "$PLUGINSDIR\osint-workbench.bundle" -InstallRoot "$INSTDIR" -RepositoryUrl "${SOURCE_REPOSITORY}"'
     Pop $0
   ${EndIf}
+  DetailPrint "Corvus setup script exit code: $0"
   ${If} $0 != 0
     StrCpy $InstallError "Corvus setup did not complete."
     ClearErrors

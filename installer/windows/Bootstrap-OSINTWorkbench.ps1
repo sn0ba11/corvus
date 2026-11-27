@@ -16,6 +16,8 @@ $logRoot = Join-Path $InstallRoot "logs"
 $resultPath = Join-Path $InstallRoot "installer-result.ini"
 $pidPath = Join-Path $logRoot "bootstrap.pid"
 New-Item -ItemType Directory -Path $InstallRoot, $logRoot -Force | Out-Null
+# A message left by an earlier failed run must never be shown for this one.
+Remove-Item -LiteralPath (Join-Path $logRoot "install-error.txt") -Force -ErrorAction SilentlyContinue
 [IO.File]::WriteAllText($pidPath, [string]$PID, (New-Object Text.UTF8Encoding($false)))
 $transcriptStarted = $false
 

@@ -718,6 +718,9 @@ def test_standard_windows_installer_embeds_updateable_checkout_and_supports_full
     assert 'Join-Path $logRoot "bootstrap.pid"' in bootstrap
     assert "Remove-Item -LiteralPath $pidPath" in bootstrap
     assert "MUI_CUSTOMFUNCTION_ABORT StopBootstrapOnAbort" in nsis
+    assert 'Delete "$INSTDIR\\logs\\install-error.txt"' in nsis
+    assert 'DetailPrint "Corvus setup script exit code: $0"' in nsis
+    assert bootstrap.index('Remove-Item -LiteralPath (Join-Path $logRoot "install-error.txt")') < bootstrap.index("Start-Transcript")
     assert "Function StopBootstrapOnAbort" in nsis
     assert "EnableWindow $2 1" in nsis
     assert "taskkill.exe" in nsis
