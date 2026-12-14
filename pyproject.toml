@@ -21,7 +21,7 @@ dev = [
   "mypy==1.17.0", "pip-audit==2.10.1", "pynacl==1.6.2", "pytest==9.1.1",
   "pytest-asyncio==1.4.0", "pytest-cov==6.2.1", "ruff==0.12.5",
   # Pin security fixes in the audit tooling's transitive dependencies as well.
-  "filelock==4.2.1", "msgpack==1.2.3", "urllib3==2.8.0",
+  "filelock==4.3.0", "msgpack==1.2.3", "urllib3==2.8.0",
 ]
 
 [tool.hatch.build.targets.wheel]
