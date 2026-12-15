@@ -47,6 +47,7 @@ async def test_extracts_public_profile_metadata() -> None:
     assert result.avatar_url == "https://example.com/avatar.jpg"
     assert result.canonical_url == "https://example.com/example"
     assert result.metadata()["observed_at"]
+    assert result.metadata()["fetch_profile"] == "chrome-impersonation"
 
 
 @pytest.mark.asyncio

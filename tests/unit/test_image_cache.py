@@ -38,6 +38,8 @@ async def test_fetches_valid_image_and_reuses_cache(tmp_path: Path) -> None:
     assert first.mime_type == "image/png"
     assert first.size_bytes == len(content)
     assert first.path.stat().st_mode & 0o077 == 0
+    assert first.metadata()["fetch_profile"] == "chrome-impersonation"
+    assert cache._load_cached(tmp_path / next(p.name for p in tmp_path.glob("*.json"))).fetch_profile == "chrome-impersonation"
 
 
 @pytest.mark.asyncio

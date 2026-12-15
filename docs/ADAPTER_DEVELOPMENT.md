@@ -10,7 +10,7 @@ Rules:
 4. Disable upstream self-update, AI, browser-opening and interactive modes. Authentication-dependent adapters must fail health checks until locally configured.
 5. Preserve upstream statuses. Do not invent confidence values. Use `None` when upstream confidence is not meaningful.
 6. Store parsed raw metadata but never render it as HTML. Add known secret formats to redaction tests.
-7. Detect 429/rate-limit language and stop according to policy. Do not rotate proxies or evade protections.
+7. Collectors may use browser impersonation (`safe_client(..., impersonate=True)`), per-host pacing and other anti-blocking techniques. Hits remain leads for manual verification by an officer, so how a page was first reached does not change its evidential status, but the technique used must be recorded: add `fetch_profile` (`chrome-impersonation`, or `corvus-default` when the technique was off or unavailable; use `egress_policy.fetch_profile(proxy)`) to the metadata of the findings the collector produces. Only opt in collectors that read ordinary websites; keep documented APIs that expect an honest client identity or an API key on the default client. Still detect and report 429/rate-limit language (`RATE_LIMITED`) rather than hammering a source.
 8. Add sanitised found/not-found, malformed, changed-version, timeout, cancellation and rate-limit fixtures. Default tests must not use the network.
 
 Update workflow:

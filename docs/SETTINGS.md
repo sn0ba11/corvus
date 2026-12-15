@@ -17,6 +17,7 @@ Settings control deployment-wide defaults; case controls can override applicable
 | URLScan | Enables manual historical search; no scan submission. |
 | AbuseIPDB | Optional explicit IP reputation lookup. |
 | OpenPhish | Requires authorised feed URL; disabled without configuration. |
+| Anti-blocking (`OSINT_BROWSER_IMPERSONATION`, `OSINT_HOST_MIN_INTERVAL_SECONDS`, `OSINT_HOST_INTERVAL_JITTER_SECONDS`, `OSINT_RETRY_AFTER_MAX_SECONDS`) | Environment settings: Chrome impersonation for website collectors (recorded as `fetch_profile`), per-host pacing and one bounded `Retry-After` retry. See [rate limits and blocks](MANUAL.md#20-rate-limits-blocks-and-service-failures). |
 | WhatsMyName coverage | Refreshes the separately inspected dataset; does not silently replace pinned Blackbird runtime data. |
 
 Keep secrets local and do not paste settings, browser cookies or raw case logs into public issues. The [complete settings reference](MANUAL.md#21-settings-and-toggle-reference) explains each control and the [upstream reference](UPSTREAMS.md) lists external services.

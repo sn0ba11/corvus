@@ -19,7 +19,12 @@ from defusedxml.ElementTree import fromstring as safe_xml_fromstring  # type: ig
 from app.adapters.base import Adapter, ExecutionResult, HealthResult, LogCallback
 from app.core.security import canonicalise_url
 from app.models.schemas import FindingRecord, FindingStatus, QueryType
-from app.services.egress_policy import EgressPolicyError, read_bounded_response, safe_client
+from app.services.egress_policy import (
+    EgressPolicyError,
+    fetch_profile,
+    read_bounded_response,
+    safe_client,
+)
 from app.services.name_variants import ascii_transliteration, collect_name_variants
 
 BING_RSS_ENDPOINT = "https://www.bing.com/search"
@@ -251,6 +256,7 @@ class BingNameSearchAdapter(Adapter):
                     else safe_client(
                         timeout=request_timeout,
                         user_agent=headers["User-Agent"],
+                        impersonate=True,
                     )
                 )
                 async with client_context as client:
@@ -371,6 +377,7 @@ class BingNameSearchAdapter(Adapter):
             "engine": "bing",
             "endpoint": BING_RSS_ENDPOINT,
             "usage_scope": RSS_USAGE_SCOPE,
+            "fetch_profile": fetch_profile(),
             "query": query,
             "started_at": started_at.isoformat(),
             "finished_at": datetime.now(UTC).isoformat(),
@@ -434,7 +441,12 @@ class BingNameSearchAdapter(Adapter):
             return []
         payload = json.loads(path.read_text(encoding="utf-8"))
         records = payload.get("results", []) if isinstance(payload, dict) else []
-        return [record for record in records if isinstance(record, dict)]
+        technique = payload.get("fetch_profile") if isinstance(payload, dict) else None
+        return [
+            {**record, "fetch_profile": technique} if technique else record
+            for record in records
+            if isinstance(record, dict)
+        ]
 
     def normalise_results(
         self,
@@ -470,6 +482,7 @@ class BingNameSearchAdapter(Adapter):
                         "usage_scope": RSS_USAGE_SCOPE,
                         "published_at": record.get("published_at"),
                         "query_matches": record.get("query_matches", []),
+                        "fetch_profile": record.get("fetch_profile"),
                         "profile": {},
                     },
                     source_tool=self.tool_id,

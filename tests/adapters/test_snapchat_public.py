@@ -91,6 +91,7 @@ async def test_snapchat_ordinary_account_is_found_from_user_info(tmp_path: Path)
     assert findings[0].profile.avatar_url == "https://cf-st.sc-cdn.net/aps/bolt/a.png"
     details = {item["label"]: item["value"] for item in findings[0].metadata["platform_details"]}
     assert details["Profile type"].startswith("Ordinary account")
+    assert findings[0].metadata["fetch_profile"] == "chrome-impersonation"
     assert "Bitmoji image" in details
 
 

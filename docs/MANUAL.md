@@ -160,7 +160,7 @@ The standard username workflow uses several independent account-discovery collec
 
 Standard username searches include **Public Username Profiles**, which checks exact public accounts on GitHub, GitLab, Hacker News, Bluesky, Keybase, Chess.com, Lichess, Codeberg and Docker Hub. Source failures, rate limits and missing profiles are recorded separately. Rich profile results do not prove that the person being investigated owns those accounts.
 
-Where the account owner lists their other accounts or websites, Corvus keeps them as linked accounts and linked sites. Examples are Keybase proofs, Chess.com's Twitch link, Lichess profile links and GitHub's X handle. These are claims made by the profile owner and are not independently confirmed. DEV Community is not queried, because it refuses Corvus's own User-Agent and Corvus does not disguise itself to get past that.
+Where the account owner lists their other accounts or websites, Corvus keeps them as linked accounts and linked sites. Examples are Keybase proofs, Chess.com's Twitch link, Lichess profile links and GitHub's X handle. These are claims made by the profile owner and are not independently confirmed. DEV Community is fetched with browser impersonation because it refuses Corvus's own User-Agent; those findings record `fetch_profile: chrome-impersonation`.
 
 Email searches run **Gravatar Public Profile** and **OpenPGP Public Key** by default alongside Holehe and Blackbird; each is a single request to a public directory.
 
@@ -671,6 +671,21 @@ Treat these states distinctly:
 - **completed with zero findings** — no relevant result was retained; this is not automatically proof of absence.
 
 Review the execution log and raw response before deciding whether to rerun a collector.
+
+Corvus reduces avoidable blocking in its shared egress layer, for every native collector:
+
+- Website and profile collectors present a current Chrome TLS/HTTP fingerprint and header set (browser impersonation). Findings from them record `fetch_profile: chrome-impersonation`; `corvus-default` means the standard Corvus client was used (the setting was off, or an HTTP/HTTPS proxy applied, which cannot pin DNS for impersonation). Documented APIs keep Corvus's honest identity. Hits are still leads for manual verification.
+- Requests to the same site are spaced by at least 1.5 seconds plus up to 1 second of jitter.
+- A 429 or 503 with a `Retry-After` of up to 30 seconds is waited out and retried once (GET/HEAD/OPTIONS only), and other requests to that site wait too. A longer `Retry-After`, or a second refusal, is reported as rate limited.
+
+`scripts/blocking_probe.py` is a manual diagnostic that compares the plain and impersonated client against the public endpoints Corvus uses, from your own network.
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| `OSINT_BROWSER_IMPERSONATION` | `true` | `false` restores the standard Corvus client everywhere. |
+| `OSINT_HOST_MIN_INTERVAL_SECONDS` | `1.5` | Minimum gap between request starts to one site; `0` disables pacing. |
+| `OSINT_HOST_INTERVAL_JITTER_SECONDS` | `1.0` | Random extra gap, up to this many seconds. |
+| `OSINT_RETRY_AFTER_MAX_SECONDS` | `30` | Longest `Retry-After` that is waited out; `0` disables the retry. |
 
 ## 21. Settings and toggle reference
 

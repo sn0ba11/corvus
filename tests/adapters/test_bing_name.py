@@ -157,6 +157,7 @@ async def test_bing_name_search_collects_deduplicates_and_normalises(tmp_path: P
     )
     assert common.metadata["engine"] == "bing"
     assert common.metadata["usage_scope"] == RSS_USAGE_SCOPE
+    assert common.metadata["fetch_profile"] == "chrome-impersonation"
     assert (tmp_path / "bing-name-search.json").is_file()
     assert len(list(tmp_path.glob("bing-*.xml"))) == 5
     payload = json.loads((tmp_path / "bing-name-search.json").read_text(encoding="utf-8"))

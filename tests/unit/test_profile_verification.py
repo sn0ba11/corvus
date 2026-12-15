@@ -64,6 +64,7 @@ async def test_github_api_confirms_exact_account_identifier() -> None:
     assert result.matched_identifier is True
     assert result.evidence is not None
     assert result.evidence["name"] == "Example Person"
+    assert result.metadata()["fetch_profile"] == "chrome-impersonation"
 
 
 @pytest.mark.asyncio

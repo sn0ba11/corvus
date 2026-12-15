@@ -21,7 +21,12 @@ from app.adapters.base import Adapter, ExecutionResult, HealthResult, LogCallbac
 from app.adapters.bing_name import _public_result_url
 from app.core.security import canonicalise_url
 from app.models.schemas import FindingRecord, FindingStatus, QueryType
-from app.services.egress_policy import EgressPolicyError, read_bounded_response, safe_client
+from app.services.egress_policy import (
+    EgressPolicyError,
+    fetch_profile,
+    read_bounded_response,
+    safe_client,
+)
 
 MAX_PAGES = 100
 MAX_DEPTH = 2
@@ -324,7 +329,7 @@ class LiveSiteIntelligenceAdapter(Adapter):
         robots_loaded = False
         robots_disallowed = 0
         request_timeout = min(20.0, max(5.0, float(timeout) / 3))
-        client_context = httpx.AsyncClient(transport=self.transport, timeout=request_timeout, follow_redirects=False, trust_env=False, headers={"User-Agent": USER_AGENT}) if self.transport is not None else safe_client(timeout=request_timeout, user_agent=USER_AGENT, proxy=proxy)
+        client_context = httpx.AsyncClient(transport=self.transport, timeout=request_timeout, follow_redirects=False, trust_env=False, headers={"User-Agent": USER_AGENT}) if self.transport is not None else safe_client(timeout=request_timeout, user_agent=USER_AGENT, proxy=proxy, impersonate=True, space_requests=False)
         try:
             async with asyncio.timeout(timeout):
                 async with client_context as client:
@@ -494,6 +499,7 @@ class LiveSiteIntelligenceAdapter(Adapter):
                 "source": "Corvus native bounded live-site intelligence",
                 "queried_domain": domain,
                 "started_at": started_at.isoformat(),
+                "fetch_profile": fetch_profile(proxy),
                 "limits": {"max_pages": MAX_PAGES, "max_depth": MAX_DEPTH, "max_js_files": MAX_JS_FILES, "max_source_maps": MAX_SOURCE_MAPS, "max_source_map_bytes": MAX_SOURCE_MAP_BYTES, "max_source_map_sources": MAX_SOURCE_MAP_SOURCES, "max_total_bytes": MAX_TOTAL_BYTES},
                 "robots": {"loaded": robots_loaded, "disallowed_skipped": robots_disallowed},
                 "sitemap_seed_count": len(sitemap_seeds),
@@ -680,4 +686,8 @@ class LiveSiteIntelligenceAdapter(Adapter):
                         metadata={"map_url": map_url, "generated_asset": generated_asset, "source_path": source_path, "source_scope": "static_source_map_string_observation"},
                     )
                     source_observations += 1
+        technique = payload.get("fetch_profile")
+        if isinstance(technique, str) and technique:
+            for finding in findings:
+                finding.metadata["fetch_profile"] = technique
         return findings

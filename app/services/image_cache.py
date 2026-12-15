@@ -12,7 +12,12 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from app.services.egress_policy import EgressPolicyError, read_bounded_response, safe_client
+from app.services.egress_policy import (
+    EgressPolicyError,
+    fetch_profile,
+    read_bounded_response,
+    safe_client,
+)
 
 ALLOWED_MIME_TYPES = {
     "image/gif": b"GIF8",
@@ -35,14 +40,17 @@ class CachedImage:
     mime_type: str
     size_bytes: int
     sha256: str
+    fetch_profile: str | None = None
 
     def metadata(self) -> dict[str, str | int]:
+        details: dict[str, str | int] = {"fetch_profile": self.fetch_profile} if self.fetch_profile else {}
         return {
             "source_url": self.source_url,
             "retrieved_at": self.retrieved_at.astimezone(UTC).isoformat(),
             "mime_type": self.mime_type,
             "size_bytes": self.size_bytes,
             "sha256": self.sha256,
+            **details,
         }
 
 
@@ -105,10 +113,12 @@ class ImageCache:
                 return cached
 
         owns_client = self.client is None
+        technique = fetch_profile()
         client = self.client or safe_client(
             timeout=httpx.Timeout(10.0),
             user_agent="OSINT-Workbench/1",
             resolver=self.resolver,
+            impersonate=True,
         )
         try:
             async with client.stream(
@@ -155,10 +165,13 @@ class ImageCache:
             "size_bytes": len(content),
             "sha256": digest,
             "filename": image_path.name,
+            "fetch_profile": technique,
         }
         metadata_path.write_text(json.dumps(metadata, sort_keys=True), encoding="utf-8")
         metadata_path.chmod(0o600)
-        return CachedImage(image_path, url, retrieved_at, mime_type, len(content), digest)
+        return CachedImage(
+            image_path, url, retrieved_at, mime_type, len(content), digest, technique
+        )
 
     def _load_cached(self, metadata_path: Path) -> CachedImage:
         try:
@@ -178,6 +191,7 @@ class ImageCache:
                 mime_type=str(metadata["mime_type"]),
                 size_bytes=int(metadata["size_bytes"]),
                 sha256=str(metadata["sha256"]),
+                fetch_profile=str(metadata["fetch_profile"]) if metadata.get("fetch_profile") else None,
             )
         except ImageCacheError:
             raise

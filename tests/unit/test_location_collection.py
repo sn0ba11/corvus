@@ -184,3 +184,33 @@ async def test_collector_respects_robots_policy() -> None:
         with pytest.raises(LocationCollectionError, match="robots.txt disallows"):
             await collector.collect("https://www.strava.com/activities/123")
     assert requests == ["https://www.strava.com/robots.txt"]
+
+
+async def test_collected_observations_record_the_fetch_technique(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.models.schemas import LocationObservationInput
+    from app.services import location_collection
+
+    async def public_resolver(host: str, port: int) -> list[str]:
+        return ["93.184.216.34"]
+
+    payload = LocationObservationInput(
+        place_name="Cafe",
+        evidence_type=LocationEvidenceType.REVIEW,
+        source_platform="Tripadvisor",
+        raw_evidence={"schema_type": "Review"},
+    )
+    monkeypatch.setattr(
+        location_collection,
+        "parse_location_page",
+        lambda content, url: [location_collection.CollectedLocation(payload, "Review")],
+    )
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, headers={"Content-Type": "text/html"}, text="<html></html>")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        collector = PublicLocationCollector(
+            resolver=public_resolver, client=client, respect_robots=False, minimum_interval_seconds=0
+        )
+        (item,) = await collector.collect("https://www.tripadvisor.com/Restaurant_Review-1")
+    assert item.payload.raw_evidence == {"schema_type": "Review", "fetch_profile": "chrome-impersonation"}

@@ -13,7 +13,12 @@ from app.adapters.base import Adapter, ExecutionResult, HealthResult, LogCallbac
 from app.core.config import get_settings
 from app.db.session import SessionLocal
 from app.models.schemas import FindingRecord, FindingStatus, QueryType
-from app.services.egress_policy import EgressPolicyError, read_bounded_response, safe_client
+from app.services.egress_policy import (
+    EgressPolicyError,
+    fetch_profile,
+    read_bounded_response,
+    safe_client,
+)
 from app.services.phone_intelligence import PhoneNormalisationError, normalise_phone
 from app.services.phone_presence_settings import (
     DEFAULT_PLATFORM_IDS,
@@ -192,7 +197,7 @@ class PhonePresenceAdapter(Adapter):
                 trust_env=False,
                 headers={"User-Agent": USER_AGENT},
             )
-        return safe_client(timeout=timeout, user_agent=USER_AGENT, proxy=proxy)
+        return safe_client(timeout=timeout, user_agent=USER_AGENT, proxy=proxy, impersonate=True)
 
     async def _check_snapchat(
         self, calling_code: str, national_number: str, proxy: str | None, timeout: float
@@ -233,6 +238,7 @@ class PhonePresenceAdapter(Adapter):
             "rate_limited": False,
             "error": None,
             "skipped": False,
+            "fetch_profile": fetch_profile(proxy),
         }
 
     async def _check_amazon(
@@ -269,6 +275,7 @@ class PhonePresenceAdapter(Adapter):
             "rate_limited": False,
             "error": None,
             "skipped": False,
+            "fetch_profile": fetch_profile(proxy),
         }
 
     async def execute(
@@ -422,6 +429,7 @@ class PhonePresenceAdapter(Adapter):
                     metadata={
                         "phone_presence_domain": domain,
                         "phone_presence_platform": name,
+                        "fetch_profile": record.get("fetch_profile"),
                     },
                     source_tool=self.tool_id,
                     source_record_id=f"{name}:{query}",
