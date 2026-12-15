@@ -6,6 +6,8 @@ No upstream source tree is stored in this repository. Local container builds clo
 - Sherlock — copyright Sherlock Project and contributors; MIT.
 - Blackbird — copyright Lucas Antoniaci and contributors; no licence detected; do not redistribute.
 - Holehe — copyright megadose and contributors; GPL-3.0-only.
+- dnstwist — copyright Marcin Ulikowski and contributors; Apache-2.0.
+- Mailcat — copyright sharsil, Soxoj and contributors; Apache-2.0.
 - theHarvester — copyright Christian Martorella, Jay Townsend, Matthew Brown and contributors; GPL-2.0-only.
 - WhatsMyName dataset — Micah “WebBreacher” Hoffman and contributors; CC-BY-SA-4.0.
 - Social Analyzer — qeeqbox contributors; AGPL-3.0-only.

@@ -27,6 +27,8 @@ CORE_SERVICES = (
     "holehe",
     "theharvester",
     "subfinder",
+    "dnstwist",
+    "mailcat",
     "instaloader",
     "gallery-dl",
     "yt-dlp",

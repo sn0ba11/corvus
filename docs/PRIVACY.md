@@ -8,6 +8,8 @@ When the managed browser is enabled, its named profile volume stores cookies and
 
 Holehe checks account-recovery endpoints and can be intrusive or rate limited. It is visibly labelled, individually selected, disabled from bulk operation, and limited to one run. The system does not implement breach-corpus search, credential disclosure, credential validation, password recovery, credential stuffing, CAPTCHA bypass or automatic IP rotation.
 
+Mailcat probes provider signup, recovery and SMTP endpoints with the username you supply and can be intrusive or rate limited. It is optional, individually selected and limited to one run. Its SMTP checks connect directly from the container even when a proxy is configured. Addresses it reports are leads and provider errors are inconclusive. dnstwist sends DNS queries for permutations of the queried domain directly from the container; the proxy setting does not apply to them.
+
 If selected, the phone-presence collector sends the case number to Snapchat. Amazon is also available through an explicit platform setting. Treat external responses as leads.
 
 Operators are responsible for lawful authority, proportionality, retention periods, service terms and data-subject obligations. Use the smallest set of tools needed and delete or archive investigations according to the applicable case policy. Dashboard bulk deletion requires explicit selection and typed confirmation, refuses active investigations, removes case database records plus raw collector and browser-capture directories, and retains only a minimal deletion audit event.

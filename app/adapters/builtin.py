@@ -2202,6 +2202,329 @@ class SubfinderAdapter(MaigretAdapter):
         return findings
 
 
+MAX_DNSTWIST_FINDINGS = 300
+DNSTWIST_ORIGINAL_FUZZER = "*original"
+_DNSTWIST_DNS_KEYS = ("dns_a", "dns_aaaa", "dns_mx", "dns_ns")
+_DOMAIN_NAME = re.compile(
+    r"^(?=.{1,253}$)(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?\.)+[a-z0-9-]{2,63}$", re.I
+)
+
+
+def _dnstwist_dns_values(item: dict[str, Any], key: str) -> list[str]:
+    values = item.get(key)
+    if isinstance(values, str):
+        values = [values]
+    if not isinstance(values, list):
+        return []
+    return [str(value)[:255] for value in values if isinstance(value, str) and value][:20]
+
+
+class DnstwistAdapter(MaigretAdapter):
+    """Registered lookalike domains: permutations of the queried domain that resolve in DNS.
+
+    A hit shows that a similar name is registered, not who registered it or why. dnstwist
+    cannot proxy its DNS queries, so the ``proxy`` argument is ignored exactly as Subfinder
+    ignores it. Banner, MX-interception, fuzzy-hash, screenshot, WHOIS and GeoIP options
+    contact the lookalike hosts and are never passed.
+    """
+
+    tool_id, display_name, executable = "dnstwist", "dnstwist Lookalike Domains", "dnstwist"
+    capabilities = frozenset({"lookalike_domain_discovery", "json_output"})
+    supported_query_types = frozenset({QueryType.DOMAIN})
+    default_selected = False
+    default_timeout, concurrency_limit = 300, 1
+
+    def build_command(
+        self,
+        query: str,
+        query_type: QueryType,
+        output_dir: Path,
+        timeout: int,
+        proxy: str | None = None,
+    ) -> list[str]:
+        if query.startswith("-"):
+            raise ValueError("a domain name cannot start with a hyphen")
+        return [
+            self.executable,
+            "--registered",
+            "--format",
+            "json",
+            "--threads",
+            "8",
+            "--output",
+            str(output_dir / "dnstwist.json"),
+            query,
+        ]
+
+    def parse_results(self, result: ExecutionResult, output_dir: Path) -> list[dict[str, Any]]:
+        path = output_dir / "dnstwist.json"
+        if not path.exists():
+            return []
+        try:
+            data = json.loads(path.read_text(encoding="utf-8", errors="replace"))
+        except json.JSONDecodeError:
+            return []
+        if not isinstance(data, list):
+            return []
+        records: list[dict[str, Any]] = []
+        for item in data:
+            if not isinstance(item, dict):
+                continue
+            fuzzer = str(item.get("fuzzer") or "").strip()
+            domain = str(item.get("domain") or "").strip().rstrip(".").casefold()
+            if not domain or fuzzer == DNSTWIST_ORIGINAL_FUZZER or not _DOMAIN_NAME.match(domain):
+                continue
+            record: dict[str, Any] = {
+                "type": "lookalike_domain",
+                "status": "found",
+                "value": domain,
+                "domain": domain,
+                "fuzzer": fuzzer or "unknown",
+            }
+            for key in _DNSTWIST_DNS_KEYS:
+                record[key] = _dnstwist_dns_values(item, key)
+            records.append(record)
+        return records
+
+    def normalise_results(
+        self,
+        records: list[dict[str, Any]],
+        query: str,
+        query_type: QueryType,
+        raw_reference: str | None,
+    ) -> list[FindingRecord]:
+        target = query.casefold().rstrip(".")
+        candidates: list[tuple[int, str, dict[str, Any]]] = []
+        seen: set[str] = set()
+        for record in records:
+            domain = str(record.get("domain") or record.get("value") or "").strip().casefold()
+            if not domain or domain == target or domain in seen:
+                continue
+            seen.add(domain)
+            score = (2 if record.get("dns_mx") else 0) + (
+                1 if record.get("dns_a") or record.get("dns_aaaa") else 0
+            )
+            candidates.append((score, domain, dict(record)))
+
+        candidates.sort(key=lambda item: (-item[0], item[1]))
+        bounded = candidates[:MAX_DNSTWIST_FINDINGS]
+        findings: list[FindingRecord] = []
+        for _, domain, record in bounded:
+            fuzzer = str(record.get("fuzzer") or "unknown")
+            record["bounded_result_limit"] = MAX_DNSTWIST_FINDINGS
+            record["upstream_record_count"] = len(candidates)
+            record["truncated"] = len(candidates) > MAX_DNSTWIST_FINDINGS
+            record["lead_note"] = (
+                "Registered lookalike domain. Registration does not show who controls it "
+                "or that it is malicious or related to the queried domain."
+            )
+            findings.append(
+                FindingRecord(
+                    query_type=query_type,
+                    queried_value=query,
+                    finding_type="lookalike_domain",
+                    platform="DNS",
+                    value=domain,
+                    display_url=domain,
+                    status=FindingStatus.FOUND,
+                    confidence=None,
+                    title=domain,
+                    description=(
+                        f"Registered lookalike domain generated by the {fuzzer} permutation "
+                        f"of {query}. A lead for review; not shown to be related to the "
+                        "subject or malicious."
+                    ),
+                    metadata=record,
+                    source_tool=self.tool_id,
+                    source_record_id=domain,
+                    raw_output_reference=raw_reference,
+                )
+            )
+        return findings
+
+
+# Providers that need a downloaded headless Chromium (fastmail, intpl, onet) are excluded
+# because the read-only container cannot provide one.  Only active providers are listed.
+MAILCAT_PROVIDERS = (
+    "gmail",
+    "yandex",
+    "proton",
+    "mailRu",
+    "rambler",
+    "yahoo",
+    "aol",
+    "outlook",
+    "zoho",
+    "eclipso",
+    "posteo",
+    "firemail",
+    "startmail",
+    "ukrnet",
+    "runbox",
+    "duckgo",
+    "aikq",
+    "emailn",
+    "vivaldi",
+    "mailDe",
+    "interia",
+    "tpl",
+    "mailum",
+)
+_ANSI_ESCAPE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+_MAILCAT_EMAIL = re.compile(
+    r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)"
+    r"+[A-Za-z]{2,63}$"
+)
+_MAILCAT_PROVIDER_HEADER = re.compile(r"^([^\s*\[:][^:]{0,80}):\s*$")
+_MAILCAT_ERROR = re.compile(r"^Error while checking\s+(\S+?):\s*(.*)$")
+_MAILCAT_TIMEOUT = re.compile(r"^\[WARNING\]\s+(\S+)\s+check timed out", re.I)
+
+
+class MailcatAdapter(MaigretAdapter):
+    """Candidate email addresses for a username, from provider signup/recovery/SMTP probes.
+
+    A provider reporting that an address exists is a lead, not proof that the subject owns
+    it. A provider error or timeout is inconclusive and never evidence of absence.
+    """
+
+    tool_id, display_name, executable = "mailcat", "Mailcat Email Candidates", "mailcat"
+    capabilities = frozenset({"username_to_email_candidates", "account_recovery_endpoint"})
+    supported_query_types = frozenset({QueryType.USERNAME})
+    recovery_endpoint = True
+    default_selected = False
+    default_timeout, concurrency_limit = 240, 1
+    version_args = ("--help",)
+
+    def build_command(
+        self,
+        query: str,
+        query_type: QueryType,
+        output_dir: Path,
+        timeout: int,
+        proxy: str | None = None,
+    ) -> list[str]:
+        if query.startswith("-") or "@" in query or any(ch.isspace() for ch in query):
+            raise ValueError("username cannot start with a hyphen or contain '@' or whitespace")
+        command = [self.executable, "-s", "-t", "10", "-m", "5"]
+        if proxy:
+            command.extend(["--proxy", proxy])
+        for provider in MAILCAT_PROVIDERS:
+            command.extend(["-p", provider])
+        command.append(query)
+        return command
+
+    def parse_results(self, result: ExecutionResult, output_dir: Path) -> list[dict[str, Any]]:
+        records: list[dict[str, Any]] = []
+        provider: str | None = None
+        for raw_line in _ANSI_ESCAPE.sub("", result.stdout).splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            error = _MAILCAT_ERROR.match(line)
+            timed_out = _MAILCAT_TIMEOUT.match(line)
+            failure = error or timed_out
+            if failure:
+                provider = None
+                checker = failure.group(1)
+                records.append(
+                    {
+                        "type": "provider_error",
+                        "status": "error",
+                        "value": checker,
+                        "provider": checker,
+                        "inconclusive": True,
+                        "error": (error.group(2) if error else "check timed out")[:300],
+                    }
+                )
+                continue
+            if line.startswith("*"):
+                email = line.lstrip("*").strip()
+                if provider and _MAILCAT_EMAIL.match(email):
+                    records.append(
+                        {
+                            "type": "email_candidate",
+                            "status": "found",
+                            "value": email,
+                            "provider": provider,
+                        }
+                    )
+                continue
+            header = _MAILCAT_PROVIDER_HEADER.match(line)
+            provider = header.group(1).strip() if header else None
+        return records
+
+    def normalise_results(
+        self,
+        records: list[dict[str, Any]],
+        query: str,
+        query_type: QueryType,
+        raw_reference: str | None,
+    ) -> list[FindingRecord]:
+        errors: list[FindingRecord] = []
+        by_email: dict[str, dict[str, Any]] = {}
+        errored: set[str] = set()
+        for record in records:
+            if record.get("type") == "email_candidate":
+                email = str(record["value"])
+                entry = by_email.setdefault(email.casefold(), {"email": email, "providers": []})
+                if record["provider"] not in entry["providers"]:
+                    entry["providers"].append(record["provider"])
+            elif record.get("type") == "provider_error":
+                checker = str(record.get("provider") or "")
+                if not checker or checker in errored:
+                    continue
+                errored.add(checker)
+                errors.append(
+                    FindingRecord(
+                        query_type=query_type,
+                        queried_value=query,
+                        finding_type="provider_error",
+                        platform=checker,
+                        value=checker,
+                        status=FindingStatus.ERROR,
+                        confidence=None,
+                        title=f"{checker}: check did not complete",
+                        description=(
+                            "The provider check failed or timed out. This is inconclusive "
+                            "and does not show that no address exists."
+                        ),
+                        metadata={**record, "inconclusive": True},
+                        source_tool=self.tool_id,
+                        source_record_id=f"error:{checker}",
+                        raw_output_reference=raw_reference,
+                    )
+                )
+        candidates: list[FindingRecord] = []
+        for entry in by_email.values():
+            email = entry["email"]
+            providers = entry["providers"]
+            candidates.append(
+                FindingRecord(
+                    query_type=query_type,
+                    queried_value=query,
+                    finding_type="email_candidate",
+                    platform=", ".join(providers),
+                    value=email,
+                    status=FindingStatus.FOUND,
+                    confidence=None,
+                    title=email,
+                    description=(
+                        f"Possible email address: {', '.join(providers)} reports this "
+                        "address exists. A lead only; it does not show the subject owns it."
+                    ),
+                    metadata={
+                        "candidate_email": email,
+                        "providers": providers,
+                        "lead_note": "Provider-reported existence, not proof of ownership.",
+                    },
+                    source_tool=self.tool_id,
+                    source_record_id=email.casefold(),
+                    raw_output_reference=raw_reference,
+                )
+            )
+        return candidates + errors
+
+
 REGISTRY: dict[str, type[Adapter]] = {
     a.tool_id: a
     for a in (
@@ -2215,6 +2538,8 @@ REGISTRY: dict[str, type[Adapter]] = {
         HoleheAdapter,
         HarvesterAdapter,
         SubfinderAdapter,
+        DnstwistAdapter,
+        MailcatAdapter,
         CommonCrawlAdapter,
         BingNameSearchAdapter,
         SearXNGNameSearchAdapter,

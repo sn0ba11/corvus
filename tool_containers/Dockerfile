@@ -48,6 +48,10 @@ RUN sed -i 's/\r$//' /usr/local/bin/instaloader-osint /usr/local/bin/social-anal
       yt_dlp_metadata) pip install --no-cache-dir . PySocks==1.7.1 curl_cffi==0.15.0 \
         && python -c 'from yt_dlp.extractor import _extractors; assert hasattr(_extractors, "YoutubeIE") and not hasattr(_extractors, "ShahidIE")' ;; \
       holehe) pip install --no-cache-dir . requests==2.34.2 ;; \
+      dnstwist) pip install --no-cache-dir . dnspython==2.9.2 tld==0.13.2 \
+        && pip check ;; \
+      mailcat) pip install --no-cache-dir . aiohttp==3.14.5 aiohttp-socks==0.12.0 aiosmtplib==5.1.3 dnspython==2.9.2 lxml-html-clean==0.4.7 requests-html==0.10.0 tqdm==4.70.1 \
+        && pip check ;; \
       blackbird) sed -i \
           -e 's/^aiohttp==3.12.13$/aiohttp==3.14.4/' \
           -e 's/^aiosignal==1.3.2$/aiosignal==1.4.0/' \
