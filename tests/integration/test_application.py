@@ -211,6 +211,8 @@ def test_dashboard_offers_update_controls_and_host_launchers() -> None:
     assert "Corvus Update" in dashboard.text
     assert whats_new.status_code == 200
     assert "Changes installed in this update" in whats_new.text
+    # Release notes are visible, not only the collapsed technical record.
+    assert 'class="changelog-details release-notes"' in whats_new.text
     assert 'href="/maintenance/changelog"' in whats_new.text
     assert "View full changelog" in whats_new.text
     assert changelog.status_code == 200

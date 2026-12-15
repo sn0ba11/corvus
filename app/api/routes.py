@@ -206,6 +206,7 @@ from app.services.platform_icons import platform_icon_svg
 from app.services.presentation import dashboard_summary, investigation_summary
 from app.services.profile_enrichment import ProfileEnricher, ProfileEnrichmentError
 from app.services.raw_json import RawJsonError, list_raw_json_artifacts, load_raw_json_artifact
+from app.services.release_notes import load_release_notes
 from app.services.reverse_image import ReverseImageSearchError, reverse_image_target
 from app.services.runtime_settings import (
     get_runtime_options,
@@ -553,6 +554,7 @@ def update_changelog_values(request: Request) -> dict[str, object]:
         request,
         build_range=build_range,
         update_changelog=load_update_changelog(settings.update_changelog_path),
+        release_notes=load_release_notes(Path(__file__).resolve().parents[2] / "CHANGELOG.md"),
     )
 
 
