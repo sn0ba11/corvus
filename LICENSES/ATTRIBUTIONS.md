@@ -15,5 +15,6 @@ No upstream source tree is stored in this repository. Local container builds clo
 - Nexfil — thewhiteh4t/NExfil contributors; MIT.
 - SearXNG Bing engine derivative and companion in `searxng/bing.py` and `searxng/bing_relevance.py` — copyright SearXNG contributors and Corvus contributors. AGPL-3.0-or-later. See `AGPL-3.0.txt`.
 - HTMX — Big Sky Software; Zero-Clause BSD licence; vendored minified browser asset.
+- Sock Browser extensions (bundled in the browser-agent image; see `THIRD_PARTY_NOTICES.md`): Search by Image — dessant and contributors, GPL-3.0; Buster — dessant and contributors, GPL-3.0; ArchiveWeb.page — Webrecorder Software and contributors, AGPL-3.0-or-later; SingleFile — Gildas Lormeau and contributors, AGPL-3.0; InVID-WeVerify — AFP Medialab, MIT (`MIT-InVID-WeVerify.txt`); Mitaka — Manabu Niseki, MIT (`MIT-Mitaka.txt`).
 
 Before distributing a tool image, copy its complete licence and required notices from the selected commit into the release notice bundle and satisfy corresponding-source obligations. See `docs/UPSTREAMS.md`.

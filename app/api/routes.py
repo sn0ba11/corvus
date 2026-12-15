@@ -75,6 +75,7 @@ from app.services.browser_agent import (
     validate_browser_target,
 )
 from app.services.browser_cookies import get_clearance_store
+from app.services.browser_extensions import BUNDLED_EXTENSION_CATALOG, enabled_extension_ids
 from app.services.collector_retry import (
     RetryConflict,
     can_retry,
@@ -745,6 +746,8 @@ async def application_settings(request: Request, db: Session = Depends(get_db)) 
                 for platform in PHONE_PRESENCE_PLATFORM_CATALOG
             ],
             runtime_options=runtime_options,
+            extension_catalog=BUNDLED_EXTENSION_CATALOG,
+            extensions_unsynced=request.query_params.get("extensions_unsynced") == "1",
             browser_sharing_deployment_enabled=settings.browser_share_sessions,
             tor_configured=bool(settings.tor_proxy),
             searxng_status=searxng_status,
@@ -900,6 +903,10 @@ async def update_runtime_option_settings(
                 "automatic_wayback": "automatic_wayback" in form,
                 "automatic_dork_run": "automatic_dork_run" in form,
                 "phone_presence_via_tor": "phone_presence_via_tor" in form,
+                **{
+                    item.option_key: item.option_key in form
+                    for item in BUNDLED_EXTENSION_CATALOG
+                },
             },
         )
         event_type = "runtime_settings_updated"
@@ -908,6 +915,15 @@ async def update_runtime_option_settings(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "invalid settings action")
     db.add(AuditEvent(investigation_id=None, event_type=event_type, details=selected))
     db.commit()
+    if get_settings().browser_enabled:
+        try:
+            await BrowserAgentClient(get_settings()).configure_extensions(
+                enabled_extension_ids(selected)
+            )
+        except BrowserAgentError:
+            # The saved choice is kept; the browser keeps its previous selection until the
+            # next save reaches it.
+            destination += "&extensions_unsynced=1"
     return RedirectResponse(destination, status_code=status.HTTP_303_SEE_OTHER)
 
 
@@ -1998,6 +2014,8 @@ def apply_browser_capture_result(
                 "extraction_kind": result.extraction_kind,
                 "extraction_platform": result.extraction_platform,
                 "authenticated_session": result.authenticated_session,
+                "extensions": [str(item.get("id", "")) for item in result.extensions],
+                "extensions_suspended": list(result.extensions_suspended),
                 "imported_findings": imported_findings,
                 "imported_locations": imported_locations,
             },

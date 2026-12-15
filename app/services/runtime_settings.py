@@ -5,6 +5,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.models.db import ApplicationSetting
+from app.services.browser_extensions import EXTENSION_OPTION_DEFAULTS
 
 RUNTIME_OPTIONS_SETTING_KEY = "runtime_options"
 DEFAULT_RUNTIME_OPTIONS: dict[str, bool] = {
@@ -12,6 +13,7 @@ DEFAULT_RUNTIME_OPTIONS: dict[str, bool] = {
     "automatic_wayback": True,
     "automatic_dork_run": True,
     "phone_presence_via_tor": False,
+    **EXTENSION_OPTION_DEFAULTS,
 }
 
 

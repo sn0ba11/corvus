@@ -26,6 +26,12 @@ def test_runtime_options_round_trip() -> None:
             "automatic_wayback": True,
             "automatic_dork_run": False,
             "phone_presence_via_tor": False,
+            "extension_search_by_image": False,
+            "extension_archiveweb_page": False,
+            "extension_singlefile": False,
+            "extension_invid_weverify": False,
+            "extension_mitaka": False,
+            "extension_buster": False,
         }
         assert get_runtime_options(db) == saved
         setting = db.get(ApplicationSetting, RUNTIME_OPTIONS_SETTING_KEY)

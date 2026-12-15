@@ -11,6 +11,7 @@
       {% elif browser_status.available %}<span class="badge completed">ready</span>
       {% else %}<span class="badge failed">unavailable</span>{% endif %}
       {% if browser_status.browser_version %}<small>{{ browser_status.browser_engine|title }} {{ browser_status.browser_version }}{% if browser_status.stealth_enabled %} · stealth{% endif %}</small>{% endif %}
+      {% if browser_status.extensions %}<small>Extensions: {% for item in browser_status.extensions %}{{ item.name }} {{ item.version }}{% if not loop.last %}, {% endif %}{% endfor %}{% if browser_status.extensions_suspended %} (paused for automated captures: {{ browser_status.extensions_suspended|join(', ') }}){% endif %}</small>{% endif %}
     </div>
   </div>
 </section>

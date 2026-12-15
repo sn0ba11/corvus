@@ -71,7 +71,7 @@ def test_module_settings_page_and_routes_persist() -> None:
                 follow_redirects=False,
             )
             assert runtime.status_code == 303
-            assert runtime.headers["location"] == "/settings?runtime_saved=1"
+            assert runtime.headers["location"].startswith("/settings?runtime_saved=1")
 
         with SessionLocal() as db:
             assert db.get(ApplicationSetting, SEARXNG_ENGINES_SETTING_KEY).value == {
@@ -85,6 +85,12 @@ def test_module_settings_page_and_routes_persist() -> None:
                 "automatic_wayback": True,
                 "automatic_dork_run": False,
                 "phone_presence_via_tor": False,
+                "extension_search_by_image": False,
+                "extension_archiveweb_page": False,
+                "extension_singlefile": False,
+                "extension_invid_weverify": False,
+                "extension_mitaka": False,
+                "extension_buster": False,
             }
     finally:
         with SessionLocal.begin() as db:

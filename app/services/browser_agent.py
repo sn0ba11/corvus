@@ -46,6 +46,9 @@ class BrowserAgentStatus:
     active_profile: str = "sock-default"
     profiles: tuple[str, ...] = ("sock-default",)
     error: str | None = None
+    extensions: tuple[dict[str, Any], ...] = ()
+    extensions_configured: tuple[str, ...] = ()
+    extensions_suspended: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -105,10 +108,32 @@ class BrowserCaptureResult:
     manifest_sha256: str
     browser_version: str
     browser_engine: Literal["chromium", "firefox"] = "chromium"
+    extensions: tuple[dict[str, Any], ...] = ()
+    extensions_suspended: tuple[str, ...] = ()
     extraction_kind: Literal["social_profile", "location_history", "search_results"] | None = None
     extraction_platform: str | None = None
     authenticated_session: bool | None = None
     extracted: dict[str, Any] | None = None
+
+
+def _extension_items(value: object) -> tuple[dict[str, Any], ...]:
+    if not isinstance(value, list):
+        return ()
+    return tuple(
+        {
+            "id": str(item.get("id", ""))[:50],
+            "name": str(item.get("name", ""))[:100],
+            "version": str(item.get("version", ""))[:50],
+        }
+        for item in value
+        if isinstance(item, dict)
+    )
+
+
+def _string_items(value: object) -> tuple[str, ...]:
+    if not isinstance(value, list):
+        return ()
+    return tuple(str(item)[:50] for item in value if item)
 
 
 def configured_allowed_hosts(settings: Settings) -> tuple[str, ...]:
@@ -224,6 +249,9 @@ class BrowserAgentClient:
             stealth_enabled=bool(payload.get("stealth_enabled")),
             active_profile=str(payload.get("active_profile") or "sock-default"),
             profiles=tuple(str(item) for item in payload.get("profiles", ["sock-default"]) if item),
+            extensions=_extension_items(payload.get("extensions")),
+            extensions_configured=_string_items(payload.get("extensions_configured")),
+            extensions_suspended=_string_items(payload.get("extensions_suspended")),
         )
 
     async def switch_engine(self, engine: Literal["chromium", "firefox"]) -> str:
@@ -251,6 +279,25 @@ class BrowserAgentClient:
             raise
         except (httpx.HTTPError, ValueError, TypeError) as exc:
             raise BrowserAgentError("engine_switch_failed", "browser engine switch failed") from exc
+
+    async def configure_extensions(self, enabled: list[str]) -> None:
+        """Send the enabled extension ids; the agent applies them at its next browser launch."""
+        try:
+            async with httpx.AsyncClient(
+                transport=self.transport,
+                timeout=15.0,
+                follow_redirects=False,
+            ) as client:
+                response = await client.post(
+                    f"{self.settings.browser_agent_url.rstrip('/')}/v1/extensions",
+                    headers=self.headers,
+                    json={"enabled": enabled},
+                )
+                response.raise_for_status()
+        except httpx.HTTPError as exc:
+            raise BrowserAgentError(
+                "extensions_update_failed", "browser extension selection was not delivered"
+            ) from exc
 
     async def switch_profile(self, profile_name: str) -> str:
         try:
@@ -566,6 +613,8 @@ class BrowserAgentClient:
             manifest_sha256=body["manifest_sha256"],
             browser_version=body["browser_version"],
             browser_engine=("firefox" if body.get("browser_engine") == "firefox" else "chromium"),
+            extensions=_extension_items(body.get("extensions")),
+            extensions_suspended=_string_items(body.get("extensions_suspended")),
             extraction_kind=body.get("extraction_kind"),
             extraction_platform=body.get("extraction_platform"),
             authenticated_session=(

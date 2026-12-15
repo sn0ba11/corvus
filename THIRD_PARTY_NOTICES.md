@@ -182,6 +182,23 @@ text initials badge.
 
 The locally built Naminter image retains its upstream licence and uses a JSON-only runner. The WhatsMyName dataset acquired at build time retains its separate CC BY-SA 4.0 licence.
 
+## Sock Browser extensions
+
+The browser-agent image bundles six browser extensions for the managed Chromium Sock Browser. They are acquired during the image build, pinned as listed below and recorded in `upstreams.lock.json`. Prebuilt release archives are verified against the SHA-256 shown; the others are built from the pinned commit with a lockfile install. Each extension stays a separate work under its own licence, loaded by the browser from its own directory (`/opt/corvus-extensions`). None is linked into the Corvus application. The Firefox engine does not load them.
+
+| Extension | Version | Licence | Pinned reference | Corresponding source |
+|---|---|---|---|---|
+| Search by Image (dessant) | 8.5.4 | GPL-3.0 | commit `28e10d16f6ad3299ad0fb081c18d04a891a719b3`; archive SHA-256 `33789e34abf0687be9cb6a1106769d2a92046ed669d0139b46cd0ba157080807` | `https://github.com/dessant/search-by-image` |
+| ArchiveWeb.page (Webrecorder) | 0.17.3 | AGPL-3.0-or-later | commit `77c32c6e60c62acec1eec48356800f418f150ea8`; archive SHA-256 `a2c186d4a38011100fde2a4b3918126d9cef5853c4fc5d75ba64e46418e9cb09` | `https://github.com/webrecorder/archiveweb.page` |
+| Buster: Captcha Solver for Humans (dessant) | 3.4.2 | GPL-3.0 | commit `b445e435f2c9c95d7c8c680d647c97a2dde8aa05`; archive SHA-256 `f58936352539db7af5b3236bec166229b6e399eb7a000329c023d7db067a104a` | `https://github.com/dessant/buster` |
+| InVID-WeVerify (AFP Medialab) | 0.94.1 | MIT | commit `c5cf7db50ab3825e02cdf7c639c0b468d6c9b5cf`; built from source | `https://github.com/AFP-Medialab/verification-plugin` |
+| SingleFile (Gildas Lormeau), Manifest V3 repository | 1.47.1 | AGPL-3.0 | commit `728eb23cec6ce2e7bfeaeaa71f55db53d841b0ba`; built from source | `https://github.com/gildas-lormeau/SingleFile-MV3` |
+| Mitaka (Manabu Niseki) | 2.11.2 | MIT | commit `31a7e5f9a2cb786eaaa2666ccddb0a7c92a485be`; built from source | `https://github.com/ninoseki/mitaka` |
+
+Licence texts: `LICENSES/GPL-3.0.txt`, `LICENSES/AGPL-3.0.txt`, `LICENSES/MIT-InVID-WeVerify.txt` and `LICENSES/MIT-Mitaka.txt`.
+
+Buster is off by default. InVID-WeVerify's advanced tools need a free account created through the extension's own sign-in; the basic tools work without one. InVID-WeVerify contains a Google Analytics reporter, so the browser agent makes the analytics hosts unresolvable while extensions are loaded. The SingleFile build leaves the upstream Woleet API-key placeholder in place, which keeps the optional timestamping feature inert. Mitaka reports version 0.0.0 in its manifest because the upstream source does not set one; the pinned tag is 2.11.2.
+
 ## Distribution boundaries
 
 Corvus release packages contain the Corvus source and launchers. Docker builds acquire upstream software separately on the user’s machine.

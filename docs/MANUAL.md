@@ -880,6 +880,10 @@ The dashboard also contains case-specific controls that are not global Settings 
 - **Originating query** on result import — records which generated query produced the analyst-selected result.
 - **Import and deduplicate** — adds selected search evidence while avoiding duplicate stored records.
 
+### Browser extensions
+
+The Chromium sock browser bundles Search by Image, ArchiveWeb.page, SingleFile, InVID-WeVerify and Mitaka (on by default) and Buster (off by default). Switch each one in **Settings, Browser extensions**; the change applies the next time the browser launches (restart the browser service, or switch engine or identity). They act only when you click them in the browser window. Every capture manifest records which extensions were loaded; to pause the ones that place scripts in web pages during automated captures, set `OSINT_BROWSER_EXTENSION_CAPTURE_MODE=true` (this relaunches the browser and closes open tabs, so it is off by default). InVID-WeVerify's advanced tools need a free account, created through the extension's own sign-in. The Firefox engine does not load extensions. See [Browser extensions](BROWSER.md#browser-extensions).
+
 ### Managed-browser controls
 
 - **Chromium / Firefox** — selects the active capture engine. Switching is blocked while a browser capture is active.

@@ -48,6 +48,18 @@ from playwright.async_api import (  # type: ignore[import-not-found]
 from playwright.async_api import Error as PlaywrightError
 from pydantic import BaseModel, Field
 
+from browser_agent.extensions import (
+    CONFIG_FILE_NAME as EXTENSIONS_CONFIG_FILE,
+)
+from browser_agent.extensions import (
+    EXTENSION_IDS,
+    ExtensionId,
+    LaunchPlan,
+    describe,
+    plan_launch,
+    read_enabled_ids,
+    write_enabled_ids,
+)
 from browser_agent.social_profiles import collect_profile_objects, visible_contact_profile
 
 ExtractionKind = Literal["social_profile", "location_history", "search_results"]
@@ -234,6 +246,20 @@ _active_profile_name = DEFAULT_PROFILE_NAME
 _profile_lock_fd: int | None = None
 _job_lock = asyncio.Lock()
 _pending_job: PendingJob | None = None
+# Extension state of the running Chromium context. Extensions with page content scripts are left
+# out while automated captures run (capture mode) and restored after an idle period.
+_extension_capture_mode = False
+_loaded_extensions: tuple[dict[str, object], ...] = ()
+_suspended_extensions: tuple[str, ...] = ()
+_extension_restore_task: asyncio.Task[None] | None = None
+EXTENSION_RESTORE_DELAY_SECONDS = float(os.environ.get("BROWSER_EXTENSION_RESTORE_SECONDS", "180"))
+# Off by default: the relaunch closes the officer's open tabs. Every capture manifest records the
+# loaded extensions either way.
+EXTENSION_CAPTURE_MODE = os.environ.get("BROWSER_EXTENSION_CAPTURE_MODE", "false").lower() in {
+    "1",
+    "true",
+    "yes",
+}
 
 
 class CaptureRequest(BaseModel):
@@ -265,6 +291,10 @@ class ProfileSwitchRequest(BaseModel):
 
 class EngineSwitchRequest(BaseModel):
     engine: Literal["chromium", "firefox"]
+
+
+class ExtensionSelectionRequest(BaseModel):
+    enabled: list[ExtensionId] = Field(max_length=len(EXTENSION_IDS))
 
 
 class SessionCookie(BaseModel):
@@ -310,6 +340,8 @@ class CaptureResult(BaseModel):
     manifest_sha256: str
     browser_version: str
     browser_engine: Literal["chromium", "firefox"] = "chromium"
+    extensions: list[dict[str, object]] = Field(default_factory=list)
+    extensions_suspended: list[str] = Field(default_factory=list)
     extraction_kind: ExtractionKind | None = None
     extraction_platform: str | None = None
     authenticated_session: bool | None = None
@@ -592,8 +624,83 @@ async def _close_active_context() -> None:
         _invisible_manager = None
 
 
+def current_launch_plan() -> LaunchPlan:
+    return plan_launch(
+        _active_browser_engine,
+        read_enabled_ids(PROFILE_DIR),
+        base_args=CHROMIUM_ARGS,
+        base_ignored=CHROMIUM_IGNORED_DEFAULT_ARGS,
+        capture_mode=_extension_capture_mode,
+    )
+
+
+async def _relaunch_active_context() -> None:
+    name = _active_profile_name
+    await _close_active_context()
+    await activate_profile(name)
+
+
+async def enter_capture_mode() -> None:
+    """Relaunch Chromium without page-script extensions before an automated capture."""
+    global _extension_capture_mode, _extension_restore_task
+    if _extension_restore_task is not None:
+        _extension_restore_task.cancel()
+        _extension_restore_task = None
+    if (
+        not EXTENSION_CAPTURE_MODE
+        or _active_browser_engine != "chromium"
+        or _extension_capture_mode
+    ):
+        return
+    if not plan_launch(
+        "chromium",
+        read_enabled_ids(PROFILE_DIR),
+        base_args=(),
+        base_ignored=(),
+        capture_mode=True,
+    ).suspended:
+        return
+    _extension_capture_mode = True
+    LOGGER.info("Relaunching the browser without page-script extensions for automated captures")
+    await _relaunch_active_context()
+
+
+def schedule_extension_restore() -> None:
+    global _extension_restore_task
+    if not _extension_capture_mode:
+        return
+    if _extension_restore_task is not None:
+        _extension_restore_task.cancel()
+
+    async def restore() -> None:
+        global _extension_capture_mode, _extension_restore_task
+        while True:
+            await asyncio.sleep(EXTENSION_RESTORE_DELAY_SECONDS)
+            async with _job_lock:
+                if _pending_job is not None:
+                    continue
+                _extension_capture_mode = False
+                _extension_restore_task = None
+                try:
+                    await _relaunch_active_context()
+                except Exception as exc:  # the next request reports an unready browser
+                    LOGGER.warning("Restoring browser extensions failed: %s", exc)
+                return
+
+    _extension_restore_task = asyncio.get_running_loop().create_task(restore())
+
+
+def extension_report() -> dict[str, Any]:
+    return {
+        "configured": list(read_enabled_ids(PROFILE_DIR)),
+        "loaded": [dict(item) for item in _loaded_extensions],
+        "suspended_for_capture": list(_suspended_extensions),
+    }
+
+
 async def activate_profile(name: str) -> None:
     global _context, _active_profile_name, _invisible_manager
+    global _loaded_extensions, _suspended_extensions
     if _active_browser_engine == "chromium" and _playwright is None:
         raise RuntimeError("browser runtime is not ready")
     canonical = validate_profile_name(name)
@@ -624,14 +731,17 @@ async def activate_profile(name: str) -> None:
     else:
         assert _playwright is not None
         clear_chromium_singletons(path)
+        plan = current_launch_plan()
         _context = await _playwright.chromium.launch_persistent_context(
             str(path),
             headless=False,
             viewport={"width": 1440, "height": 900},
             accept_downloads=False,
-            args=list(CHROMIUM_ARGS),
-            ignore_default_args=list(CHROMIUM_IGNORED_DEFAULT_ARGS),
+            args=list(plan.args),
+            ignore_default_args=list(plan.ignored_default_args),
         )
+        _loaded_extensions = tuple(describe(spec) for spec in plan.loaded)
+        _suspended_extensions = tuple(spec.id for spec in plan.suspended)
     await _context.route("**/*", guard_browser_request)
     _active_profile_name = canonical
 
@@ -681,7 +791,10 @@ def _tar_profile(path: Path, profile_name: str) -> bytes:
                 resolved == identities_root or identities_root in resolved.parents
             ):
                 continue
-            if candidate.name in CHROMIUM_SINGLETON_FILES or candidate.name == PROFILE_LOCK_FILE:
+            if candidate.name in CHROMIUM_SINGLETON_FILES or candidate.name in {
+                PROFILE_LOCK_FILE,
+                EXTENSIONS_CONFIG_FILE,
+            }:
                 continue
             if candidate.is_symlink() or not (resolved.is_file() or resolved.is_dir()):
                 continue
@@ -1282,6 +1395,7 @@ async def capture_current_page(job: PendingJob) -> CaptureResult:
         "challenge_history": job.challenges,
         "browser_version": _context.browser.version,
         "browser_engine": _active_browser_engine,
+        "extensions": extension_report() if _active_browser_engine == "chromium" else None,
         "authenticated_session": authenticated_session,
         "artifacts": {
             "screenshot": {"path": f"{root}/{screenshot_name}", "sha256": screenshot_sha256},
@@ -1312,6 +1426,8 @@ async def capture_current_page(job: PendingJob) -> CaptureResult:
         manifest_sha256=manifest_sha256,
         browser_version=_context.browser.version,
         browser_engine=_active_browser_engine,
+        extensions=[dict(item) for item in _loaded_extensions],
+        extensions_suspended=list(_suspended_extensions),
         extraction_kind=extraction_kind,
         extraction_platform=extraction_platform,
         authenticated_session=authenticated_session,
@@ -1351,6 +1467,8 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         await activate_profile(DEFAULT_PROFILE_NAME)
         yield
     finally:
+        if _extension_restore_task is not None:
+            _extension_restore_task.cancel()
         if _pending_job is not None:
             try:
                 await _pending_job.page.close()
@@ -1391,6 +1509,11 @@ async def health(_: None = Depends(require_token)) -> dict[str, object]:
         "browser_version": _context.browser.version if _context is not None and _context.browser is not None else None,
         "browser_engine": _active_browser_engine,
         "stealth_enabled": STEALTH_BROWSER_ENABLED if _active_browser_engine == "chromium" else True,
+        "extensions": [dict(item) for item in _loaded_extensions],
+        "extensions_configured": (
+            list(read_enabled_ids(PROFILE_DIR)) if _active_browser_engine == "chromium" else []
+        ),
+        "extensions_suspended": list(_suspended_extensions),
         "active_job": _job_lock.locked() or _pending_job is not None,
         "pending_job_id": _pending_job.request.job_id if _pending_job is not None else None,
         "authenticated_sessions": list(authenticated_sessions),
@@ -1412,6 +1535,15 @@ async def switch_engine(
         "browser_engine": _active_browser_engine,
         "active_profile": _active_profile_name,
     }
+
+
+@app.post("/v1/extensions")
+async def set_extensions(
+    payload: ExtensionSelectionRequest, _: None = Depends(require_token)
+) -> dict[str, object]:
+    """Persist the selection. It applies the next time the browser context is launched."""
+    selected = write_enabled_ids(PROFILE_DIR, payload.enabled)
+    return {"status": "saved", "configured": list(selected), "applies": "next_browser_launch"}
 
 
 @app.post("/v1/profiles/switch")
@@ -1592,6 +1724,9 @@ async def capture(payload: CaptureRequest, _auth: None = Depends(require_token))
                     f"an authenticated {platform} browser session is required",
                 )
     async with _job_lock:
+        await enter_capture_mode()
+        if _context is None:
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "browser is not ready")
         artifact_dir = safe_artifact_dir(payload.investigation_id, payload.job_id)
         is_visible_search = payload.collector_id in {
             "browser_google_search",
@@ -1655,6 +1790,8 @@ async def capture(payload: CaptureRequest, _auth: None = Depends(require_token))
             if not is_visible_search:
                 await page.close()
             raise
+        finally:
+            schedule_extension_restore()
 
 
 @app.post("/v1/captures/abandon")

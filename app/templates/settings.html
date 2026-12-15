@@ -196,6 +196,23 @@
         <span class="timeout-setting-input"><input type="checkbox" name="phone_presence_via_tor" {% if runtime_options.phone_presence_via_tor %}checked{% endif %}><span>enabled</span></span>
       </label>
     </div>
+    <div class="section-title">
+      <div><p class="eyebrow">SOCK BROWSER</p><h2>Browser extensions</h2></div>
+    </div>
+    <p class="field-help">Extensions bundled into the managed Chromium browser. They act only when you click them in the browser window. Changes are saved here and take effect the next time the browser is launched (restart the browser service, or switch engine or identity). Each capture records which extensions were loaded. The Firefox engine does not load extensions.</p>
+    {% if extensions_unsynced %}<p class="warning-text">The choice was saved, but the browser service could not be reached. Save again once it is running.</p>{% endif %}
+    <div class="timeout-settings-grid">
+      {% for extension in extension_catalog %}
+      <label class="timeout-setting-card">
+        <span class="timeout-setting-copy">
+          <strong>{{ extension.name }}</strong>
+          <small>{{ extension.summary }} Licence: {{ extension.licence }}.</small>
+          {% if extension.note %}<small>{{ extension.note }}</small>{% endif %}
+        </span>
+        <span class="timeout-setting-input"><input type="checkbox" name="{{ extension.option_key }}" {% if runtime_options[extension.option_key] %}checked{% endif %}><span>enabled</span></span>
+      </label>
+      {% endfor %}
+    </div>
     <div class="settings-actions">
       <button class="primary" type="submit" name="action" value="save">Save runtime options</button>
       <button class="button" type="submit" name="action" value="reset">Reset recommended defaults</button>
