@@ -503,10 +503,15 @@ def _run_job(
                 write_netscape_cookie_jar(session_file, session_cookies)
                 prepared_command.extend(("--cookies-jar-file", str(session_file)))
                 session_loaded = True
-            elif TOOL_ID == "gallery_dl":
+            elif TOOL_ID in {"gallery_dl", "yt_dlp_metadata"}:
                 write_netscape_cookie_jar(session_file, session_cookies)
                 prepared_command.extend(("--cookies", str(session_file)))
                 session_loaded = True
+                browser_user_agent = session_context.get("user_agent")
+                if TOOL_ID == "yt_dlp_metadata" and browser_user_agent:
+                    # Appended after validation, like --cookies: the cookie and the client
+                    # must present the same browser identity.
+                    prepared_command.extend(("--user-agent", str(browser_user_agent)))
         process = subprocess.Popen(
             prepared_command,
             cwd=output,

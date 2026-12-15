@@ -74,6 +74,7 @@ from app.services.browser_agent import (
     resolve_evidence_path,
     validate_browser_target,
 )
+from app.services.browser_cookies import get_clearance_store
 from app.services.collector_retry import (
     RetryConflict,
     can_retry,
@@ -235,6 +236,11 @@ from app.services.searxng_settings import (
     get_active_searxng_engines,
     reset_active_searxng_engines,
     save_active_searxng_engines,
+)
+from app.services.session_sharing import (
+    attach_container_session,
+    prepare_in_app_session,
+    sharing_enabled,
 )
 from app.services.site_intelligence_view import build_site_intelligence_view
 from app.services.telegram_intelligence import (
@@ -737,6 +743,7 @@ async def application_settings(request: Request, db: Session = Depends(get_db)) 
                 for platform in PHONE_PRESENCE_PLATFORM_CATALOG
             ],
             runtime_options=runtime_options,
+            browser_sharing_deployment_enabled=settings.browser_share_sessions,
             tor_configured=bool(settings.tor_proxy),
             searxng_status=searxng_status,
             searxng_saved=request.query_params.get("searxng_saved") == "1",
@@ -1815,6 +1822,7 @@ async def switch_browser_engine_route(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "invalid browser engine")
     try:
         active = await BrowserAgentClient(get_settings()).switch_engine(engine)  # type: ignore[arg-type]
+        get_clearance_store().clear()  # clearance belongs to the previous browser identity
     except BrowserAgentError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     db.add(
@@ -1840,6 +1848,7 @@ async def switch_browser_profile(
     profile_name = str(form.get("profile_name") or "").strip()
     try:
         active = await BrowserAgentClient(get_settings()).switch_profile(profile_name)
+        get_clearance_store().clear()  # clearance belongs to the previous browser identity
     except BrowserAgentError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     db.add(
@@ -2906,6 +2915,7 @@ async def collect_case_video_metadata(
         command = adapter.build_command(video_url, query_type, output_dir, adapter.default_timeout)
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+    await _attach_explicit_container_session(db, adapter, investigation.id)
     started = datetime.now(UTC)
     result = await adapter.execute(command, output_dir, adapter.default_timeout, video_url)
     finished = datetime.now(UTC)
@@ -2990,6 +3000,7 @@ async def acquire_case_tiktok_evidence(
     output_dir.mkdir(parents=True, mode=0o700, exist_ok=False)
     adapter = YtDlpMetadataAdapter()
     command = adapter.build_tiktok_acquisition_command(video_url)
+    await _attach_explicit_container_session(db, adapter, investigation.id)
     started = datetime.now(UTC)
     result = await adapter.execute(command, output_dir, 120, video_url)
     finished = datetime.now(UTC)
@@ -5607,6 +5618,29 @@ async def reverse_image_search(
     )
 
 
+def _audit_event(
+    db: Session, investigation_id: str, event_type: str, details: dict[str, Any]
+) -> None:
+    db.add(AuditEvent(investigation_id=investigation_id, event_type=event_type, details=details))
+
+
+async def _attach_explicit_container_session(
+    db: Session, adapter: Any, investigation_id: str
+) -> None:
+    """Hand the managed browser's scoped session and clearance to an explicit yt-dlp action."""
+
+    settings = get_settings()
+    if not sharing_enabled(settings, get_runtime_options(db)):
+        return
+    await attach_container_session(
+        adapter,
+        adapter.tool_id,
+        client=BrowserAgentClient(settings),
+        audit=lambda event_type, details: _audit_event(db, investigation_id, event_type, details),
+    )
+    db.commit()
+
+
 @router.post("/investigations/{investigation_id}/enrich")
 async def enrich_investigation(
     investigation_id: str, request: Request, db: Session = Depends(get_db)
@@ -5628,36 +5662,48 @@ async def enrich_investigation(
     )
     enriched = 0
     failed = 0
-    for finding_id, url in candidates:
-        assert url is not None
-        finding = db.get(Finding, finding_id)
-        if not finding:
-            continue
-        try:
-            result = await enricher.fetch(url)
-        except ProfileEnrichmentError as exc:
-            finding.extra = {
-                **finding.extra,
-                "enrichment": {
-                    "source_url": url,
-                    "observed_at": datetime.now(UTC).isoformat(),
-                    "error": str(exc),
-                    "robots_policy": "respected" if respect_robots else "ignored_by_analyst",
-                },
-            }
-            failed += 1
-            continue
-        metadata = result.metadata()
-        profile = dict(finding.extra.get("profile", {}))
-        if result.avatar_url and not profile.get("avatar_url"):
-            profile["avatar_url"] = result.avatar_url
-        metadata["robots_policy"] = "respected" if respect_robots else "ignored_by_analyst"
-        finding.extra = {**finding.extra, "profile": profile, "enrichment": metadata}
-        if result.title and not finding.title:
-            finding.title = result.title
-        if result.description and not finding.description:
-            finding.description = result.description
-        enriched += 1
+    browser_session = await prepare_in_app_session(
+        settings=settings,
+        client=BrowserAgentClient(settings),
+        collector_id="profile_enrichment",
+        runtime_options=get_runtime_options(db),
+        audit=lambda event_type, details: _audit_event(db, investigation_id, event_type, details),
+    )
+    try:
+        for finding_id, url in candidates:
+            assert url is not None
+            finding = db.get(Finding, finding_id)
+            if not finding:
+                continue
+            try:
+                with browser_session.activate():
+                    result = await enricher.fetch(url)
+            except ProfileEnrichmentError as exc:
+                finding.extra = {
+                    **finding.extra,
+                    "enrichment": {
+                        "source_url": url,
+                        "observed_at": datetime.now(UTC).isoformat(),
+                        "error": str(exc),
+                        "robots_policy": "respected" if respect_robots else "ignored_by_analyst",
+                    },
+                }
+                failed += 1
+                continue
+            metadata = result.metadata()
+            profile = dict(finding.extra.get("profile", {}))
+            if result.avatar_url and not profile.get("avatar_url"):
+                profile["avatar_url"] = result.avatar_url
+            metadata["robots_policy"] = "respected" if respect_robots else "ignored_by_analyst"
+            finding.extra = {**finding.extra, "profile": profile, "enrichment": metadata}
+            if result.title and not finding.title:
+                finding.title = result.title
+            if result.description and not finding.description:
+                finding.description = result.description
+            enriched += 1
+    finally:
+        # Clear the logged-in cookies even if a fetch fails unexpectedly.
+        browser_session.close()
     db.add(
         AuditEvent(
             investigation_id=investigation_id,

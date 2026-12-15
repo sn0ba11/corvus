@@ -19,3 +19,16 @@ os.environ["OSINT_BROWSER_AGENT_TOKEN"] = secrets.token_urlsafe(48)
 @atexit.register
 def _remove_test_data() -> None:
     shutil.rmtree(_TEST_DATA, ignore_errors=True)
+
+
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _reset_browser_clearance_store() -> None:
+    """Clearance cookies live in a process-wide store; never let one test leak into another."""
+    from app.services.browser_cookies import reset_clearance_store
+
+    reset_clearance_store()
+    yield  # type: ignore[misc]
+    reset_clearance_store()

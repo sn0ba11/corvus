@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import ipaddress
 import socket
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -11,6 +11,18 @@ from urllib.parse import urlsplit
 import httpx
 
 from app.core.config import BUILT_IN_BROWSER_ALLOWED_HOSTS, Settings
+
+# Collector identifiers the browser agent can export a scoped session for.
+SESSION_COLLECTOR_IDS = frozenset(
+    {
+        "instaloader",
+        "gallery_dl",
+        "maigret",
+        "yt_dlp_metadata",
+        "tiktok_public",
+        "profile_pages",
+    }
+)
 
 
 class BrowserAgentError(RuntimeError):
@@ -39,7 +51,7 @@ class BrowserAgentStatus:
 @dataclass(frozen=True)
 class BrowserSessionCookie:
     name: str
-    value: str
+    value: str = field(repr=False)
     domain: str
     path: str
     expires: float
@@ -64,6 +76,14 @@ class BrowserSessionBundle:
     exported_at: datetime
     scope_hosts: tuple[str, ...]
     authenticated: bool
+    user_agent: str
+    accept_language: str
+    cookies: tuple[BrowserSessionCookie, ...]
+
+
+@dataclass(frozen=True)
+class BrowserClearanceBundle:
+    exported_at: datetime
     user_agent: str
     accept_language: str
     cookies: tuple[BrowserSessionCookie, ...]
@@ -316,7 +336,7 @@ class BrowserAgentClient:
     async def export_session(self, collector_id: str) -> BrowserSessionBundle:
         if not self.settings.browser_enabled:
             raise BrowserAgentError("browser_disabled", "managed browser support is disabled")
-        if collector_id not in {"instaloader", "gallery_dl", "maigret"}:
+        if collector_id not in SESSION_COLLECTOR_IDS:
             raise BrowserAgentError(
                 "session_not_supported", "collector does not accept browser sessions"
             )
@@ -385,6 +405,67 @@ class BrowserAgentClient:
         except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
             raise BrowserAgentError(
                 "session_export_failed", "managed browser session export failed"
+            ) from exc
+
+    async def export_clearance(self) -> BrowserClearanceBundle:
+        """Fetch bot-protection clearance cookies (any host) and the browser identity."""
+
+        if not self.settings.browser_enabled:
+            raise BrowserAgentError("browser_disabled", "managed browser support is disabled")
+        try:
+            async with httpx.AsyncClient(
+                transport=self.transport,
+                timeout=10.0,
+                follow_redirects=False,
+            ) as client:
+                response = await client.post(
+                    f"{self.settings.browser_agent_url.rstrip('/')}/v1/clearance/export",
+                    headers=self.headers,
+                )
+                response.raise_for_status()
+                body = response.json()
+            raw_cookies = body.get("cookies", [])
+            user_agent = " ".join(str(body.get("user_agent") or "").split())
+            accept_language = " ".join(str(body.get("accept_language") or "").split())
+            if (
+                not isinstance(raw_cookies, list)
+                or len(raw_cookies) > 200
+                or not user_agent
+                or len(user_agent) > 512
+                or not accept_language
+                or len(accept_language) > 256
+            ):
+                raise BrowserAgentError(
+                    "clearance_export_failed", "managed browser returned an invalid clearance bundle"
+                )
+            cookies = tuple(
+                BrowserSessionCookie(
+                    name=str(item["name"]),
+                    value=str(item["value"]),
+                    domain=str(item["domain"]),
+                    path=str(item.get("path") or "/"),
+                    expires=float(item.get("expires", -1)),
+                    secure=bool(item.get("secure")),
+                    http_only=bool(item.get("http_only")),
+                )
+                for item in raw_cookies
+                if isinstance(item, dict)
+            )
+            return BrowserClearanceBundle(
+                exported_at=datetime.fromisoformat(body["exported_at"]),
+                user_agent=user_agent,
+                accept_language=accept_language,
+                cookies=cookies,
+            )
+        except BrowserAgentError:
+            raise
+        except (httpx.TimeoutException, httpx.NetworkError) as exc:
+            raise BrowserAgentError(
+                "browser_unavailable", "managed browser is unavailable"
+            ) from exc
+        except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+            raise BrowserAgentError(
+                "clearance_export_failed", "managed browser clearance export failed"
             ) from exc
 
     async def delete_investigation_evidence(self, investigation_id: str) -> int:

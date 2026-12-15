@@ -33,6 +33,10 @@
         <span class="badge {{ 'completed' if 'instagram' in browser_status.authenticated_sessions else 'unknown' }}">Instagram {{ 'logged in' if 'instagram' in browser_status.authenticated_sessions else 'not logged in' }}</span>
         <span class="badge {{ 'completed' if 'facebook' in browser_status.authenticated_sessions else 'unknown' }}">Facebook {{ 'logged in' if 'facebook' in browser_status.authenticated_sessions else 'not logged in' }}</span>
         <span class="badge {{ 'completed' if 'tiktok' in browser_status.authenticated_sessions else 'unknown' }}">TikTok {{ 'logged in' if 'tiktok' in browser_status.authenticated_sessions else 'public/anonymous' }}</span>
+        <span class="badge {{ 'completed' if 'google' in browser_status.authenticated_sessions else 'unknown' }}">Google {{ 'logged in' if 'google' in browser_status.authenticated_sessions else 'not logged in' }}</span>
+        <span class="badge {{ 'completed' if 'x' in browser_status.authenticated_sessions else 'unknown' }}">X / Twitter {{ 'logged in' if 'x' in browser_status.authenticated_sessions else 'not logged in' }}</span>
+        <span class="badge {{ 'completed' if 'linkedin' in browser_status.authenticated_sessions else 'unknown' }}">LinkedIn {{ 'logged in' if 'linkedin' in browser_status.authenticated_sessions else 'not logged in' }}</span>
+        <span class="badge {{ 'completed' if 'reddit' in browser_status.authenticated_sessions else 'unknown' }}">Reddit {{ 'logged in' if 'reddit' in browser_status.authenticated_sessions else 'not logged in' }}</span>
       </div>
       <p class="muted"><strong>Collector session sharing:</strong> Instaloader receives Instagram cookies only. Maigret receives cookies only for its configured social-site scope. Other collectors remain anonymous. Copies exist for one run and are then deleted.</p>
       {% if 'instagram' not in browser_status.authenticated_sessions %}<p class="warning-text">Instaloader is currently anonymous. Open this sock browser and sign in to Instagram to obtain the authenticated HD profile image and public business/contact metadata.</p>{% endif %}

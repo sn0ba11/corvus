@@ -88,7 +88,7 @@ class Settings(BaseSettings):
     browser_agent_url: str = "http://browser-agent:8080"
     browser_agent_token: str = ""
     browser_vnc_password: str = ""
-    browser_share_sessions: bool = False
+    browser_share_sessions: bool = True
     browser_desktop_url: str = "http://127.0.0.1:6080/vnc.html?autoconnect=true&resize=scale"
     browser_allowed_hosts: str = BUILT_IN_BROWSER_ALLOWED_HOSTS
     browser_maigret_session_hosts: str = (

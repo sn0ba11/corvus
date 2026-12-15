@@ -440,3 +440,124 @@ def test_browser_export_filters_domain_and_expired_cookies() -> None:
     assert [cookie.name for cookie in selected] == ["sessionid"]
     assert selected[0].http_only is True
     assert selected[0].value == "synthetic-session"
+
+
+def _names(*pairs: tuple[str, str]) -> tuple[str, ...]:
+    return browser_agent_main.authenticated_session_names(
+        [{"name": name, "domain": domain} for name, domain in pairs]
+    )
+
+
+def test_google_login_needs_sid_or_secure_1psid() -> None:
+    assert _names(("SID", ".google.com")) == ("google",)
+    assert _names(("__Secure-1PSID", ".youtube.com")) == ("google",)
+    assert _names(("SAPISID", ".google.com"), ("__Secure-3PSID", ".google.com")) == ()
+    assert _names(("SID", ".example.org")) == ()
+
+
+def test_x_linkedin_and_reddit_login_detection() -> None:
+    assert _names(("auth_token", ".x.com")) == ("x",)
+    assert _names(("auth_token", ".twitter.com")) == ("x",)
+    assert _names(("auth_token", ".example.org")) == ()
+    assert _names(("li_at", ".linkedin.com")) == ("linkedin",)
+    assert _names(("li_at", ".example.org")) == ()
+    assert _names(("reddit_session", ".reddit.com")) == ("reddit",)
+    assert _names(("token_v2", ".reddit.com")) == ("reddit",)
+    assert _names(("csrf_token", ".reddit.com")) == ()
+    assert _names(("sessionid", ".tiktok.com")) == ("tiktok",)
+
+
+def test_maigret_is_authenticated_with_any_platform_in_scope() -> None:
+    scope = browser_agent_main.SESSION_EXPORT_HOSTS["maigret"]
+    for name, domain, platform in (
+        ("auth_token", ".x.com", "x"),
+        ("li_at", ".linkedin.com", "linkedin"),
+        ("reddit_session", ".reddit.com", "reddit"),
+        ("sessionid", ".tiktok.com", "tiktok"),
+    ):
+        cookies = filter_session_cookies(
+            [{"name": name, "value": "v", "domain": domain, "path": "/", "expires": -1}], scope
+        )
+        assert browser_agent_main.authenticated_session_names(cookies) == (platform,)
+        assert bool(browser_agent_main.authenticated_session_names(cookies)) is True
+
+
+def test_yt_dlp_scope_covers_google_and_social_hosts_only() -> None:
+    scope = browser_agent_main.SESSION_EXPORT_HOSTS["yt_dlp_metadata"]
+    assert set(scope) == {
+        "youtube.com",
+        "google.com",
+        "instagram.com",
+        "facebook.com",
+        "tiktok.com",
+        "x.com",
+        "twitter.com",
+        "reddit.com",
+    }
+    cookies = filter_session_cookies(
+        [
+            {"name": "SID", "value": "v", "domain": ".google.com", "path": "/", "expires": -1},
+            {"name": "SID", "value": "v", "domain": ".example.org", "path": "/", "expires": -1},
+            {"name": "li_at", "value": "v", "domain": ".linkedin.com", "path": "/", "expires": -1},
+        ],
+        scope,
+    )
+    assert [(c.name, c.domain) for c in cookies] == [("SID", ".google.com")]
+    assert browser_agent_main.authenticated_session_names(cookies) == ("google",)
+
+
+def test_exported_cookies_with_control_characters_or_bad_names_are_rejected() -> None:
+    bad = [
+        {"name": "ok", "value": "a\nb", "domain": ".x.com", "path": "/"},
+        {"name": "bad name", "value": "v", "domain": ".x.com", "path": "/"},
+        {"name": "ok2", "value": "v", "domain": ".x.com", "path": "nope"},
+    ]
+    assert filter_session_cookies(bad, ("x.com",)) == []
+    assert browser_agent_main.filter_clearance_cookies(
+        [{**item, "name": "cf_clearance"} for item in (bad[0], bad[2])]
+    ) == []
+
+
+def test_clearance_export_returns_only_clearance_cookies_for_any_host_bounded() -> None:
+    raw = [
+        {"name": "cf_clearance", "value": "c", "domain": ".example.org", "path": "/", "expires": -1},
+        {"name": "datadome", "value": "d", "domain": "shop.example.net", "path": "/", "expires": -1},
+        {"name": "incap_ses_1_2", "value": "i", "domain": ".example.com", "path": "/"},
+        {"name": "sessionid", "value": "s", "domain": ".instagram.com", "path": "/"},
+        {"name": "auth_token", "value": "t", "domain": ".x.com", "path": "/"},
+        {"name": "_abck", "value": "old", "domain": ".example.org", "path": "/", "expires": 1},
+    ]
+    selected = browser_agent_main.filter_clearance_cookies(raw)
+    assert [cookie.name for cookie in selected] == ["cf_clearance", "datadome", "incap_ses_1_2"]
+    many = [
+        {"name": f"nlbi_{index}", "value": "v", "domain": ".example.org", "path": "/"}
+        for index in range(500)
+    ]
+    assert len(browser_agent_main.filter_clearance_cookies(many)) == 200
+
+
+@pytest.mark.asyncio
+async def test_clearance_endpoint_returns_clearance_and_identity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeContext:
+        async def cookies(self) -> list[dict[str, object]]:
+            return [
+                {"name": "cf_clearance", "value": "c", "domain": ".example.org", "path": "/"},
+                {"name": "sessionid", "value": "s", "domain": ".instagram.com", "path": "/"},
+            ]
+
+    async def identity(_context: object) -> tuple[str, str]:
+        return "Mozilla/5.0 Synthetic Chrome/131.0", "en-IE,en;q=0.9"
+
+    monkeypatch.setattr(browser_agent_main, "_context", FakeContext())
+    monkeypatch.setattr(browser_agent_main, "browser_session_identity", identity)
+    result = await browser_agent_main.export_clearance()
+    assert [cookie.name for cookie in result.cookies] == ["cf_clearance"]
+    assert result.user_agent.endswith("Chrome/131.0")
+    assert result.accept_language == "en-IE,en;q=0.9"
+    route = next(r for r in browser_agent_main.app.routes if r.path == "/v1/clearance/export")  # type: ignore[attr-defined]
+    assert any(
+        dependency.call is browser_agent_main.require_token
+        for dependency in route.dependant.dependencies  # type: ignore[attr-defined]
+    )

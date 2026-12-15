@@ -451,6 +451,40 @@ Current principles:
 - a shown challenge is never solved automatically by either backend;
 - Firefox falls back to protocol-level DOM extraction when page CSP blocks the normal JavaScript extractor.
 
+### Session and clearance sharing
+
+**Use investigation (sock-puppet) accounts only.** Signing in to the sock browser with a personal, work or financial account lets Corvus collectors act as that account. Platforms can link, restrict or suspend an account that is used for collection. Keep the sock browser signed in to dedicated investigation accounts, or not signed in at all.
+
+When a collector runs and sharing is enabled, Corvus reads the sock browser's cookies once for that run, passes the collector only the cookies inside that collector's platform scope, sends the browser's own User-Agent with them so the cookie and the client match, and deletes its copy when the run ends. Cookie values are never written to findings, reports, logs, raw evidence or audit events; audit events record cookie counts, host names and cookie names only. If the browser is unavailable or not signed in, the collector runs anonymously and the case audit trail records why.
+
+Login is detected from the account cookies a platform sets, not from every cookie: Instagram (`sessionid` and `csrftoken`), Facebook (`c_user` and `xs`), TikTok (`sessionid`, `sessionid_ss` or `sid_tt`), Google on google.com or youtube.com (`SID` or `__Secure-1PSID`), X/Twitter (`auth_token`), LinkedIn (`li_at`) and Reddit (`reddit_session` or `token_v2`). A collector counts as signed in when any platform in its scope is signed in.
+
+| Collector | Receives the session for | Notes |
+| --- | --- | --- |
+| Instaloader | instagram.com | Needs an Instagram login; also needs the browser identity |
+| gallery-dl | instagram.com, tiktok.com | |
+| yt-dlp metadata (explicit video action and TikTok evidence action) | youtube.com, google.com, instagram.com, facebook.com, tiktok.com, x.com, twitter.com, reddit.com | Also sent the browser User-Agent |
+| Maigret | instagram.com, facebook.com, linkedin.com, x.com, twitter.com, tiktok.com, reddit.com, github.com, gitlab.com | Google is not in Maigret's scope |
+| TikTok public profile (built-in) | tiktok.com | |
+| Profile verification and profile enrichment (built-in) | instagram.com, facebook.com, tiktok.com, x.com, twitter.com, linkedin.com, reddit.com | Only when the page fetched is on one of these hosts |
+| All other collectors | none | Anonymous |
+
+Built-in collectors attach cookies in Corvus's outbound request layer. A cookie is sent only when the request host is inside the cookie's own domain and inside the collector's declared scope. Profile pages, bios and "external site" links are chosen by the subject of the investigation: a session cookie is never sent to a host outside the scope, to a lookalike host, or after a redirect to another host. Findings from built-in collectors record `session_mode` (`managed_browser` when a session cookie was actually sent, otherwise `anonymous`).
+
+#### Clearance: when a site keeps challenging Corvus
+
+If a site keeps challenging Corvus, open it once in the Sock Browser and pass the check; Corvus reuses that clearance for its collectors on the same network until it expires.
+
+A bot-protection layer (Cloudflare, DataDome, Akamai, Imperva, PerimeterX/HUMAN or AWS WAF) sets a clearance cookie once a browser passes its check: `cf_clearance`, `__cf_bm`, `datadome`, `_abck`, `bm_sz`, `ak_bmsc`, `bm_sv`, `incap_ses_*`, `visid_incap_*`, `nlbi_*`, `reese84`, `_px3`, `_pxvid`, `_pxhd`, `pxcts` and `aws-waf-token`. Clearance cookies identify a browser and network, not an account, so they are shared differently from logins:
+
+- At the start of a collector run Corvus asks the sock browser for its clearance cookies (any site) and keeps them in memory, refreshing at most once a minute. They expire at the cookie's own expiry, or after two hours if it has none, and are dropped when you switch browser identity or engine or restart Corvus.
+- Every built-in collector request to a host inside a clearance cookie's domain carries it, together with the browser's User-Agent. When Corvus uses its Chrome-impersonating client, it also picks the impersonation profile whose Chrome version is closest to the browser's, so the TLS fingerprint and the User-Agent agree.
+- Clearance is never sent through a proxy or Tor, because the clearance is tied to the browser's own IP address. If you route collection through a proxy, challenge the site from a browser on that same route instead.
+- Maigret, gallery-dl and yt-dlp receive clearance cookies only for the hosts in their own scope in the table above. Other container tools cannot take cookies and are unchanged.
+- Findings record `clearance_used: true` and `clearance_hosts` when a clearance cookie was sent. The case audit trail records a `collector_clearance_supplied` event with cookie names and counts for container tools.
+
+Clearance only helps if the site's check was passed in the same browser, on the same network, recently. Corvus never solves a challenge itself.
+
 Named browser identity profiles can be used to keep separate operational identities isolated from one another. Profile and engine switching are blocked while a browser capture is active. Browser identity backups are encrypted and password protected and apply to the currently selected browser engine.
 
 Live comparison on Debian on 2026-09-02 used the same five public search flows through both engines. Firefox/Invisible Playwright completed Startpage, DuckDuckGo, Bing, Google and Brave without a challenge. Chromium completed Startpage, DuckDuckGo, Bing and Brave but Google returned its normal `unusual traffic` challenge. Chromium extracted ten Bing result cards where Firefox's CSP-safe fallback retained the page/evidence but found no external Bing result anchors; Firefox extracted ten Google results and 45 Brave external-link candidates. Treat those counts as implementation acceptance observations, not a guarantee about future search-engine behaviour.
@@ -744,9 +778,10 @@ When enabled, supported collectors may receive a narrowly scoped temporary cooki
 
 - Instaloader receives Instagram-relevant cookies only. It no longer invokes Instaloader's legacy `test_login()` GraphQL endpoint (`d6f4427fbe92d846298cf93df0b937d3`): Instagram may reject that endpoint with `feedback_required` even when the browser is signed in. Cookie transfer does **not** by itself prove API authentication; the actual profile lookup is attempted with a bounded request, and any refusal remains an API-only limitation. Without a signed-in Instagram session in the sock browser, the Instaloader API lookup is skipped because Instagram rejects unauthenticated API requests. This does **not** prevent the separate public-profile capture in Corvus's managed browser.
 - **Public Instagram browser collection** — when the selected Instaloader API lookup cannot run without authentication or its API response is inconclusive, Corvus attempts the public profile using its existing SOCK browser even if the browser has no Instagram login. This is a separate browser observation, not an Instaloader API result. A successful capture retains a screenshot/manifest and enriches the case with rendered profile metadata, including available follower/post counts. If the page shows a challenge, Corvus records it without signing in or solving it; no access is falsely inferred from a login wall. A busy browser capture may be retried after initial collectors complete. Browser capture status is audited. An operator may always use **Capture through sock browser** directly.
-- Maigret receives cookies only for its supported social-site scope.
-- Other collectors remain anonymous unless explicitly integrated.
+- Every other supported collector receives only the cookies for its own platforms; see the table under [Session and clearance sharing](#session-and-clearance-sharing). Collectors not listed there remain anonymous.
 - Temporary cookie copies exist only for the collector run and are deleted afterward.
+
+Sharing needs both switches on: the deployment setting `OSINT_BROWSER_SHARE_SESSIONS` (default `true`; the installers write it) and this runtime option (default on). If the deployment setting is `false`, the Settings page says that sharing is disabled by the deployment and this option has no effect until the deployment setting is enabled and the stack restarted.
 
 Turn this off when you deliberately want supported collectors to remain anonymous even though the sock browser is logged in.
 

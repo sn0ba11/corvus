@@ -22,6 +22,7 @@ SSRF guarantees (see ``egress_policy.PinnedDNSTransport``):
 from __future__ import annotations
 
 import ipaddress
+import re
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -46,6 +47,37 @@ _DROPPED_REQUEST_HEADERS = frozenset(
 )
 _DROPPED_RESPONSE_HEADERS = frozenset({"content-encoding", "transfer-encoding"})
 _NON_BROWSER_UA_MARKERS = ("corvus", "osint-workbench", "python-httpx")
+
+
+def _supported_chrome_majors() -> dict[int, str]:
+    """Plain desktop ``chromeNNN`` targets this curl_cffi build can impersonate."""
+
+    from curl_cffi.requests import BrowserType
+
+    majors: dict[int, str] = {}
+    for member in BrowserType:
+        match = re.fullmatch(r"chrome(\d+)", str(member.value))
+        if match:
+            majors[int(match.group(1))] = str(member.value)
+    return majors
+
+
+def impersonation_target_for_user_agent(user_agent: str | None) -> str:
+    """The curl_cffi target whose Chrome major is closest to the one in ``user_agent``.
+
+    Falls back to the generic ``chrome`` alias when the UA is not Chrome-based or no versioned
+    target exists. On a tie the older target is used (its fingerprint is the more widely seen).
+    """
+
+    match = re.search(r"Chrome/(\d+)", user_agent or "")
+    if not match:
+        return IMPERSONATE_TARGET
+    wanted = int(match.group(1))
+    majors = _supported_chrome_majors()
+    if not majors:
+        return IMPERSONATE_TARGET
+    best = min(majors, key=lambda major: (abs(major - wanted), major))
+    return majors[best]
 
 
 def normalise_proxy_for_local_resolution(proxy: str) -> str:
