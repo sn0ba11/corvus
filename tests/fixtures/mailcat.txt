@@ -1,0 +1,12 @@
+Using proxy socks5h://user:pass@tor:9050 to make requests...
+[1;38;5;75mGoogle: [0m
+*  jdoe@gmail.com
+[1;38;5;75mYandex: [0m
+*  jdoe@yandex.com
+*  jdoe@ya.ru
+*  not an address
+Error while checking proton: Cannot connect to host mail.proton.me:443
+[WARNING] outlook check timed out after 10s. Use -t <seconds> to increase the timeout.
+[1;38;5;75mProton: [0m
+*  jdoe@proton.me
+*  jdoe@yandex.com

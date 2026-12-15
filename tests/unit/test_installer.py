@@ -404,6 +404,11 @@ def test_compose_and_powershell_make_browser_integral() -> None:
     assert '"subfinder" = "corvus-subfinder:latest"' in powershell
     assert '"searxng" = "corvus-searxng:latest"' in powershell
     assert "subfinder: {condition: service_healthy}" in compose
+    for tool in ("dnstwist", "mailcat"):
+        assert f'"{tool}" = "corvus-{tool}:latest"' in powershell
+        assert f"{tool}: {{condition: service_healthy}}" in compose
+        assert f"image: corvus-{tool}:latest" in compose
+        assert f"OSINT_RUNNER_{tool.upper()}_URL: http://{tool}:8080" in compose
     assert "searxng: {condition: service_healthy}" in compose
     assert "image: corvus-searxng:latest" in compose
     assert "./runtime:/runtime:ro" in compose
@@ -688,6 +693,9 @@ def test_standard_windows_installer_embeds_updateable_checkout_and_supports_full
     assert "osint-workbench_browser-evidence" in uninstaller
     assert "corvus-subfinder:latest" in uninstaller
     assert "osint-workbench-subfinder:latest" in uninstaller
+    for tool in ("dnstwist", "mailcat"):
+        assert f"corvus-{tool}:latest" in uninstaller
+        assert f"osint-workbench-{tool}:latest" in uninstaller
     assert "corvus-searxng:latest" in uninstaller
     assert "osint-workbench-searxng:latest" in uninstaller
     assert "docker builder prune" not in uninstaller

@@ -7,6 +7,8 @@
   "holehe": {"repository": "https://github.com/megadose/holehe", "commit": "14da70f588538936b20d238783c5e28a0772a2b3", "license": "GPL-3.0-only"},
   "theharvester": {"repository": "https://github.com/laramies/theHarvester", "commit": "c79293c888ca8eebd275884d1c0afa8e4a1ad134", "license": "GPL-2.0-only"},
   "subfinder": {"repository": "https://github.com/projectdiscovery/subfinder", "commit": "0ed1b0b622fd94ac96877af3a7082117fca60772", "license": "MIT"},
+  "dnstwist": {"repository": "https://github.com/elceef/dnstwist", "commit": "341395377f40761fe4152f43fd18eea757b6069a", "license": "Apache-2.0"},
+  "mailcat": {"repository": "https://github.com/sharsil/mailcat", "commit": "7f61a59b68c594ea894bfc364517f08d23b07752", "license": "Apache-2.0"},
   "whatsmyname": {"repository": "https://github.com/WebBreacher/WhatsMyName", "commit": "7c445952f2c40689da8b5f677a591ff341f4a8db", "license": "CC-BY-SA-4.0"},
   "instaloader": {"repository": "https://github.com/instaloader/instaloader", "commit": "3338260f5d956e8b0da862c8b535f667ae791841", "license": "MIT"},
   "gallery_dl": {"repository": "https://github.com/mikf/gallery-dl", "commit": "26dfd4eea885577fef45e9b614538e5a7d24583a", "license": "GPL-2.0-only", "version": "1.32.20", "integration": "optional bounded metadata-only Instagram/TikTok collector using scoped managed-browser cookies"},

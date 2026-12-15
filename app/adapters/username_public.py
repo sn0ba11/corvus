@@ -15,13 +15,20 @@ import httpx
 
 from app.adapters.base import Adapter, ExecutionResult, HealthResult, LogCallback
 from app.models.schemas import FindingRecord, FindingStatus, ProfileEvidence, QueryType
-from app.services.egress_policy import EgressPolicyError, read_bounded_response, safe_client
+from app.services.egress_policy import (
+    EgressPolicyError,
+    fetch_profile,
+    read_bounded_response,
+    safe_client,
+)
 
 MAX_BYTES = 1024 * 1024
 NEW = frozenset({"keybase", "devto", "chesscom", "lichess", "codeberg", "dockerhub"})
-# DEV Community parsing is kept, but it is not queried: on 2026-11-13 dev.to answered this
-# collector's own User-Agent with HTTP 403, and Corvus does not disguise itself to get past that.
-PROVIDERS = ("github", "gitlab", "hackernews", "bluesky", "keybase", "chesscom", "lichess", "codeberg", "dockerhub")
+PROVIDERS = ("github", "gitlab", "hackernews", "bluesky", "keybase", "devto", "chesscom", "lichess", "codeberg", "dockerhub")
+# Providers whose edge filters refuse Python's TLS stack or the Corvus User-Agent are fetched with
+# browser impersonation. The documented, key-less APIs of the other providers keep the honest
+# Corvus client identity.
+IMPERSONATED_PROVIDERS = frozenset({"devto"})
 NAMES = {"github": "GitHub", "gitlab": "GitLab", "hackernews": "Hacker News", "bluesky": "Bluesky", "keybase": "Keybase",
          "devto": "DEV Community", "chesscom": "Chess.com", "lichess": "Lichess", "codeberg": "Codeberg",
          "dockerhub": "Docker Hub"}
@@ -229,16 +236,23 @@ class UsernamePublicProfilesAdapter(Adapter):
         context = httpx.AsyncClient(transport=self.transport, timeout=min(timeout, 10), follow_redirects=False,
                                     trust_env=False) if self.transport else safe_client(
                                         timeout=min(timeout, 10), user_agent="Corvus public username profiles", proxy=proxy)
+        web_context = httpx.AsyncClient(transport=self.transport, timeout=min(timeout, 10), follow_redirects=False,
+                                        trust_env=False) if self.transport else safe_client(
+                                            timeout=min(timeout, 10), user_agent="Corvus public username profiles",
+                                            proxy=proxy, impersonate=True)
         semaphore = asyncio.Semaphore(2)
         results: dict[str, dict[str, Any]] = {}
-        async with context as client:
+        async with context as api_client, web_context as web_client:
             async def lookup(provider: str) -> None:
+                client = web_client if provider in IMPERSONATED_PROVIDERS else api_client
                 spec = lookup_spec(provider, expected)
                 if spec is None:
                     results[provider] = {"status": "unsupported_username"}
                     return
                 endpoint, account = spec
                 entry: dict[str, Any] = {"endpoint": endpoint, "account_identifier": account}
+                if provider in IMPERSONATED_PROVIDERS:
+                    entry["fetch_profile"] = fetch_profile(proxy)
                 results[provider] = entry
                 async with semaphore:
                     try:
@@ -311,6 +325,8 @@ class UsernamePublicProfilesAdapter(Adapter):
             metadata = {"source_scope": "unauthenticated_public_profile_api", "lookup_status": entry.get("status"),
                         "provider": provider, "account_identifier": spec[1] if spec else None,
                         "source_endpoint": spec[0] if spec else None}
+            if provider in IMPERSONATED_PROVIDERS and entry.get("fetch_profile"):
+                metadata["fetch_profile"] = entry["fetch_profile"]
             if entry.get("status") != "exact_match" or profile is None or spec is None:
                 state = FindingStatus.NOT_FOUND if entry.get("status") == "not_found" else (
                     FindingStatus.RATE_LIMITED if entry.get("status") == "rate_limited" else FindingStatus.UNKNOWN)

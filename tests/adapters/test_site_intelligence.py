@@ -108,6 +108,7 @@ async def test_live_site_intelligence_crawls_bounded_same_domain_and_retains_sou
     by_type = {finding.finding_type: finding for finding in findings}
     assert by_type["email"].status == FindingStatus.FOUND
     assert by_type["document_url"].metadata["source_scope"] == "link_only_not_downloaded"
+    assert all(f.metadata["fetch_profile"] == "chrome-impersonation" for f in findings)
     assert by_type["tracking_identifier"].description is not None
     assert by_type["javascript_endpoint"].metadata["script_url"] == "https://example.org/assets/app.js"
     assert by_type["source_map_reference"].metadata["generated_asset"] == "https://example.org/assets/app.js"

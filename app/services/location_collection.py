@@ -3,7 +3,7 @@ import ipaddress
 import json
 import socket
 from collections.abc import Awaitable, Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from html.parser import HTMLParser
 from typing import Any
@@ -13,7 +13,12 @@ from urllib.robotparser import RobotFileParser
 import httpx
 
 from app.models.schemas import LocationEvidenceType, LocationObservationInput
-from app.services.egress_policy import EgressPolicyError, read_bounded_response, safe_client
+from app.services.egress_policy import (
+    EgressPolicyError,
+    fetch_profile,
+    read_bounded_response,
+    safe_client,
+)
 
 Resolver = Callable[[str, int], Awaitable[list[str]]]
 MAX_LOCATION_PAGE_BYTES = 2 * 1024 * 1024
@@ -419,13 +424,23 @@ class PublicLocationCollector:
             timeout=httpx.Timeout(15.0),
             user_agent="OSINT-Workbench/1 (+local authorised research)",
             resolver=self.resolver,
+            impersonate=True,
         )
         try:
             if self.respect_robots:
                 await self._enforce_robots(url, client)
             async with self._lock:
                 content = await self._fetch_page(client, url)
-            return parse_location_page(content, url)
+            technique = fetch_profile()
+            return [
+                replace(
+                    item,
+                    payload=item.payload.model_copy(
+                        update={"raw_evidence": {**item.payload.raw_evidence, "fetch_profile": technique}}
+                    ),
+                )
+                for item in parse_location_page(content, url)
+            ]
         except EgressPolicyError as exc:
             if "public, routable address" in str(exc):
                 raise LocationCollectionError(

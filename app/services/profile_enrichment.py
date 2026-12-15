@@ -2,7 +2,7 @@ import asyncio
 import ipaddress
 import socket
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit
@@ -10,7 +10,12 @@ from urllib.robotparser import RobotFileParser
 
 import httpx
 
-from app.services.egress_policy import EgressPolicyError, read_bounded_response, safe_client
+from app.services.egress_policy import (
+    EgressPolicyError,
+    fetch_profile,
+    read_bounded_response,
+    safe_client,
+)
 
 Resolver = Callable[[str, int], Awaitable[list[str]]]
 
@@ -27,9 +32,12 @@ class EnrichmentResult:
     description: str | None
     canonical_url: str | None
     avatar_url: str | None
+    fetch_profile: str | None = None
 
     def metadata(self) -> dict[str, str | None]:
+        details = {"fetch_profile": self.fetch_profile} if self.fetch_profile else {}
         return {
+            **details,
             "source_url": self.source_url,
             "observed_at": self.observed_at.astimezone(UTC).isoformat(),
             "title": self.title,
@@ -144,6 +152,7 @@ class ProfileEnricher:
             timeout=httpx.Timeout(10.0),
             user_agent="OSINT-Workbench/1 (+local authorised research)",
             resolver=self.resolver,
+            impersonate=True,
         )
         try:
             if self.respect_robots:
@@ -181,7 +190,7 @@ class ProfileEnricher:
             parser.close()
         except ValueError as exc:
             raise ProfileEnrichmentError("profile HTML could not be parsed") from exc
-        return parser.result(url)
+        return replace(parser.result(url), fetch_profile=fetch_profile())
 
     async def _request(
         self,

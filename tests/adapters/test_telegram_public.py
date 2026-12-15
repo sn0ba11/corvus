@@ -48,6 +48,7 @@ async def test_telegram_public_page_is_manual_and_normalises_profile(tmp_path: P
     assert findings[0].canonical_url == "https://t.me/example_user"
     assert findings[0].profile.account_id == "example_user"
     assert findings[0].metadata["page_extra"] == "1 234 subscribers"
+    assert findings[0].metadata["fetch_profile"] == "chrome-impersonation"
     posts = findings[0].metadata["recent_posts"]
     assert [post["post_id"] for post in posts] == [41, 42]
     assert posts[0]["text"] == "First & oldest 1"

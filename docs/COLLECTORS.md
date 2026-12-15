@@ -14,6 +14,7 @@ The catalogue covers registered adapters in the public source, including those r
 | Naminter (`naminter`) | Username | WhatsMyName site candidates | Optional container; pinned CC-BY-SA dataset |
 | Nexfil (`nexfil`) | Username | Candidate URLs | Container; independent verification required; MIT |
 | Social Analyzer (`social_analyzer`) | Username | Candidate profiles and metadata | Container; bounded results; AGPL |
+| Mailcat Email Candidates (`mailcat`) | Username | Possible email addresses with the reporting provider | Optional individually selected container; probes provider signup, recovery and SMTP endpoints, so it can be intrusive or rate limited; provider errors are inconclusive, not negatives; a reported address is a lead, not proof of ownership; 23 non-browser providers only; the `--proxy` setting covers its HTTP checks but not SMTP probes; Apache-2.0 |
 | Instaloader (`instaloader`) | Username | Instagram profile metadata | Container; API access may require scoped session; separate browser fallback; MIT |
 | gallery-dl (`gallery_dl`) | Username | Limited Instagram/TikTok metadata | Optional container; no media download; service access dependent |
 | Public Username Profiles (`username_public_profiles`) | Username | Exact public account metadata | Native online lookup across supported platforms |
@@ -54,6 +55,7 @@ The catalogue covers registered adapters in the public source, including those r
 | --- | --- | --- | --- |
 | theHarvester (`theharvester`) | Domain | Public domain-discovery records | Container; bounded source selection; GPL |
 | Subfinder (`subfinder`) | Domain | Passive subdomains and source references | Container; bounded in-domain output; MIT |
+| dnstwist Lookalike Domains (`dnstwist`) | Domain | Registered lookalike (typosquat, homoglyph, TLD-swap) domains with their DNS records | Optional container; DNS queries go out directly from the container because dnstwist cannot proxy DNS, so the proxy setting does not apply; registration is a lead only and does not show control, intent or relation to the subject; at most 300 findings per run; no banner, WHOIS, GeoIP, similarity or screenshot options are used; Apache-2.0 |
 | Common Crawl (`commoncrawl`) | Domain | Historical URL observations | Native online; archive coverage varies |
 | Domain Registration (RDAP) (`domain_rdap`) | Domain | Public registration metadata | Optional native online; authoritative service availability |
 | Certificate & Email Relationships (`domain_relationships`) | Domain | Certificate and mail-related DNS observations | Optional native online; shared infrastructure is not ownership |

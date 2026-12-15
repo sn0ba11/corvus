@@ -73,6 +73,10 @@ class Settings(BaseSettings):
     https_proxy: str | None = None
     socks_proxy: str | None = None
     tor_proxy: str | None = None
+    browser_impersonation: bool = True
+    host_min_interval_seconds: float = Field(1.5, ge=0.0, le=120.0)
+    host_interval_jitter_seconds: float = Field(1.0, ge=0.0, le=60.0)
+    retry_after_max_seconds: float = Field(30.0, ge=0.0, le=300.0)
     steam_web_api_key: str = ""
     urlscan_api_key: str = ""
     companies_house_api_key: str = ""

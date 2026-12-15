@@ -9,6 +9,7 @@ from app.adapters.builtin import (
     MAX_SUBFINDER_FINDINGS,
     BingNameSearchAdapter,
     BlackbirdAdapter,
+    DnstwistAdapter,
     HarvesterAdapter,
     HoleheAdapter,
     InstaloaderAdapter,
@@ -39,6 +40,7 @@ def result(stdout: str = "") -> ExecutionResult:
         (HoleheAdapter(), QueryType.EMAIL, "--only-used"),
         (HarvesterAdapter(), QueryType.DOMAIN, "-d"),
         (SubfinderAdapter(), QueryType.DOMAIN, "-d"),
+        (DnstwistAdapter(), QueryType.DOMAIN, "--registered"),
         (BingNameSearchAdapter(), QueryType.NAME, "--output"),
     ],
 )

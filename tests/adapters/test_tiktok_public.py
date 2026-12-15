@@ -110,6 +110,7 @@ async def test_tiktok_public_collects_and_normalises_profile(tmp_path: Path) -> 
     assert finding.profile.followers == 1234
     assert finding.metadata["likes"] == 7890
     assert finding.metadata["video_count"] == 12
+    assert finding.metadata["fetch_profile"] == "chrome-impersonation"
     assert (tmp_path / "tiktok-public-profile.json").is_file()
 
 

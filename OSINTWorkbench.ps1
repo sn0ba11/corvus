@@ -13,13 +13,13 @@ $StatePath = Join-Path $Root ".install-state.json"
 $UnknownBuildCommit = "0000000000000000000000000000000000000000"
 $CoreServices = @(
     "app", "maigret", "sherlock", "naminter", "holehe", "theharvester", "subfinder",
-    "instaloader", "gallery-dl", "yt-dlp", "nexfil", "social_analyzer", "searxng", "browser-agent"
+    "dnstwist", "mailcat", "instaloader", "gallery-dl", "yt-dlp", "nexfil", "social_analyzer", "searxng", "browser-agent"
 )
 $AllServices = $CoreServices
 $BuildServices = @(
     "app", "tor", "searxng", "metasearch2", "browser-agent",
     "maigret", "sherlock", "naminter", "holehe", "theharvester", "subfinder",
-    "instaloader", "gallery-dl", "yt-dlp", "nexfil", "social_analyzer"
+    "dnstwist", "mailcat", "instaloader", "gallery-dl", "yt-dlp", "nexfil", "social_analyzer"
 )
 $ImageTags = @{
     "app" = "corvus-app:latest"
@@ -29,6 +29,8 @@ $ImageTags = @{
     "holehe" = "corvus-holehe:latest"
     "theharvester" = "corvus-theharvester:latest"
     "subfinder" = "corvus-subfinder:latest"
+    "dnstwist" = "corvus-dnstwist:latest"
+    "mailcat" = "corvus-mailcat:latest"
     "instaloader" = "corvus-instaloader:latest"
     "gallery-dl" = "corvus-gallery-dl:latest"
     "yt-dlp" = "corvus-yt-dlp:latest"
@@ -714,7 +716,7 @@ function Get-ChangedBuildServices {
     }
 
     $selected = New-Object Collections.Generic.HashSet[string]
-    $toolServices = @("maigret", "sherlock", "naminter", "holehe", "theharvester", "subfinder", "instaloader", "gallery-dl", "yt-dlp", "nexfil", "social_analyzer")
+    $toolServices = @("maigret", "sherlock", "naminter", "holehe", "theharvester", "subfinder", "dnstwist", "mailcat", "instaloader", "gallery-dl", "yt-dlp", "nexfil", "social_analyzer")
     foreach ($rawPath in $changed) {
         $path = ([string]$rawPath).Replace("\\", "/")
         if (-not $path) { continue }

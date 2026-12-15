@@ -12,7 +12,12 @@ import httpx
 
 from app.adapters.base import Adapter, ExecutionResult, HealthResult, LogCallback
 from app.models.schemas import FindingRecord, FindingStatus, ProfileEvidence, QueryType
-from app.services.egress_policy import EgressPolicyError, read_bounded_response, safe_client
+from app.services.egress_policy import (
+    EgressPolicyError,
+    fetch_profile,
+    read_bounded_response,
+    safe_client,
+)
 
 TIKTOK_ORIGIN = "https://www.tiktok.com"
 TIKTOK_HYDRATION_ID = "__UNIVERSAL_DATA_FOR_REHYDRATION__"
@@ -190,6 +195,7 @@ class TikTokPublicAdapter(Adapter):
                         timeout=request_timeout,
                         user_agent=CURRENT_USER_AGENT,
                         proxy=proxy,
+                        impersonate=True,
                     )
                 )
                 async with client_context as client:
@@ -242,6 +248,7 @@ class TikTokPublicAdapter(Adapter):
                     "url": profile_url,
                     "retrieved_at": started_at.isoformat(),
                     "source_scope": "public_profile_html_hydration_json",
+                    "fetch_profile": fetch_profile(proxy),
                 }
             )
             output_path = output_dir / "tiktok-public-profile.json"
@@ -364,6 +371,7 @@ class TikTokPublicAdapter(Adapter):
                         "avatar_thumb": record.get("avatar_thumb"),
                         "source_scope": record.get("source_scope"),
                         "retrieved_at": record.get("retrieved_at"),
+                        "fetch_profile": record.get("fetch_profile"),
                     },
                     source_tool=self.tool_id,
                     source_record_id=str(record.get("account_id") or username),

@@ -66,6 +66,7 @@ async def test_snapchat_taken_number_is_a_likely_finding(tmp_path: Path) -> None
     assert finding.status == FindingStatus.LIKELY
     assert finding.platform == "Snapchat"
     assert finding.confidence == 0.55
+    assert finding.metadata["fetch_profile"] == "chrome-impersonation"
 
 
 @pytest.mark.asyncio
