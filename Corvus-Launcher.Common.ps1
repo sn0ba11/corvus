@@ -129,3 +129,34 @@ function Get-CorvusRunningServices {
     if ($result.ExitCode -ne 0) { return @() }
     return @($result.Output | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^[A-Za-z0-9][A-Za-z0-9_.-]*$' })
 }
+
+function Get-CorvusForeignFolders {
+    # Folders other than this install that created containers in the 'corvus' Compose project.
+    $ids = Invoke-CorvusDocker @("ps", "-a", "-q", "--filter", "label=com.docker.compose.project=corvus")
+    if ($ids.ExitCode -ne 0 -or -not $ids.Output) { return @() }
+    $result = Invoke-CorvusDocker (@("inspect", "--format", "{{json .Config.Labels}}") + @($ids.Output))
+    if ($result.ExitCode -ne 0) { return @() }
+    $here = [IO.Path]::GetFullPath($script:CorvusRoot).TrimEnd("\", "/")
+    $folders = New-Object Collections.Generic.HashSet[string]([StringComparer]::OrdinalIgnoreCase)
+    foreach ($line in $result.Output) {
+        try { $labels = $line | ConvertFrom-Json } catch { continue }
+        $dir = [string]$labels.'com.docker.compose.project.working_dir'
+        if (-not $dir) { continue }
+        try { $full = [IO.Path]::GetFullPath($dir).TrimEnd("\", "/") } catch { $full = $dir }
+        if (-not [string]::Equals($full, $here, [StringComparison]::OrdinalIgnoreCase)) { $null = $folders.Add($full) }
+    }
+    return @($folders)
+}
+
+function Get-CorvusUnresolvedServices([string[]]$Services) {
+    # Service names the app container cannot resolve on its own networks.
+    $names = @($Services | Where-Object { $_ -match '^[A-Za-z0-9][A-Za-z0-9_.-]*$' })
+    if ($names.Count -eq 0) { return @() }
+    $code = "import socket,sys`nbad=[]`nfor h in sys.argv[1:]:`n    try: socket.getaddrinfo(h, None)`n    except OSError: bad.append(h)`nprint(' '.join(bad))"
+    $result = Invoke-CorvusDocker (@("compose", "exec", "-T", "app", "python", "-c", $code) + $names)
+    if ($result.ExitCode -ne 0) { return @() }
+    $line = ($result.Output | Select-Object -Last 1)
+    if (-not $line) { return @() }
+    return @(([string]$line).Split(" ", [StringSplitOptions]::RemoveEmptyEntries))
+}
+

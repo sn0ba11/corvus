@@ -739,7 +739,7 @@ function Get-ChangedBuildServices {
     }
 
     $selected = New-Object Collections.Generic.HashSet[string]
-    $toolServices = @("maigret", "sherlock", "naminter", "holehe", "theharvester", "subfinder", "dnstwist", "mailcat", "instaloader", "gallery-dl", "yt-dlp", "nexfil", "social_analyzer")
+    $toolServices = @("maigret", "sherlock", "blackbird", "naminter", "holehe", "theharvester", "subfinder", "dnstwist", "mailcat", "instaloader", "gallery-dl", "yt-dlp", "nexfil", "social_analyzer")
     foreach ($rawPath in $changed) {
         $path = ([string]$rawPath).Replace("\\", "/")
         if (-not $path) { continue }

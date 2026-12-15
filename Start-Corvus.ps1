@@ -158,6 +158,28 @@ try {
         Stop-WithError "Starting the Corvus services" "None of the Corvus services would start. Docker said: $(($up.Output | Select-Object -Last 3) -join ' ')"
     }
 
+    # Step 3b: the app reaches tools by service name (http://maigret:8080). Containers created
+    # from another Corvus folder with the same project name, or recreated outside Compose, lose
+    # those names and every tool fails with "Name or service not known". Detect and repair.
+    $foreignFolders = @(Get-CorvusForeignFolders)
+    $unresolved = @(Get-CorvusUnresolvedServices ($running | Where-Object { $_ -ne "app" }))
+    if ($foreignFolders.Count -gt 0 -or $unresolved.Count -gt 0) {
+        Write-CorvusLog ("Repairing containers. Other folders: {0}. Unreachable by name: {1}" -f ($foreignFolders -join "; "), ($unresolved -join ", "))
+        Set-Status "Repairing Corvus services..." -Force
+        Invoke-CorvusDocker @("compose", "up", "-d", "--no-build", "--force-recreate", "--remove-orphans") | Out-Null
+        Wait-WithUi 5
+        $running = Get-CorvusRunningServices
+        $missing = @($enabled | Where-Object { $running -notcontains $_ })
+        $unresolved = @(Get-CorvusUnresolvedServices ($running | Where-Object { $_ -ne "app" }))
+        if ($unresolved.Count -gt 0) {
+            Write-CorvusLog "Still unreachable by name after repair: $($unresolved -join ', ')"
+            $missing = @($missing + $unresolved | Select-Object -Unique)
+        }
+        if ($foreignFolders.Count -gt 0) {
+            Show-CorvusDialog ("Some Corvus containers had been started from another folder:`r`n`r`n" + ($foreignFolders -join "`r`n") + "`r`n`r`nThey have been replaced with the installed copy. Do not run 'docker compose' in that folder, or the two copies will mix again.") $Title "OK" "Warning" | Out-Null
+        }
+    }
+
     # Step 4: wait for the application.
     $answering = Test-CorvusResponding $healthUrl
     if (-not $answering) {

@@ -49,7 +49,10 @@ def test_start_launcher_never_rebuilds_and_checks_services() -> None:
     start = read("Start-Corvus.ps1")
     assert '"up", "-d", "--no-build"' in start
     assert '"build"' not in start
-    assert '"--force-recreate"' not in start
+    # Running containers are only recreated by the name-repair step (Step 3b).
+    before_repair = start.split("# Step 3b", 1)[0]
+    assert '"--force-recreate"' not in before_repair
+    assert start.count('"--force-recreate"') == 1
     common = read("Corvus-Launcher.Common.ps1")
     assert '"config", "--services"' in common
     assert '"ps", "--status", "running", "--services"' in common
@@ -141,3 +144,29 @@ def test_powershell_scripts_parse() -> None:
             [pwsh, "-NoProfile", "-Command", script], capture_output=True, text=True
         )
         assert result.returncode == 0, f"{name}: {result.stdout}{result.stderr}"
+
+
+def test_launcher_repairs_containers_from_other_folders_or_without_service_names() -> None:
+    start = (ROOT / "Start-Corvus.ps1").read_text(encoding="utf-8")
+    common = (ROOT / "Corvus-Launcher.Common.ps1").read_text(encoding="utf-8")
+    assert "Get-CorvusForeignFolders" in start and "Get-CorvusUnresolvedServices" in start
+    assert '"--force-recreate", "--remove-orphans"' in start
+    assert '"--no-build", "--force-recreate"' in start  # repair never rebuilds images
+    assert "com.docker.compose.project.working_dir" in common
+    assert '"compose", "exec", "-T", "app"' in common
+
+
+def test_service_name_check_reports_only_unresolvable_names() -> None:
+    import subprocess
+    import sys
+
+    common = (ROOT / "Corvus-Launcher.Common.ps1").read_text(encoding="utf-8")
+    line = next(item for item in common.splitlines() if item.strip().startswith('$code = "import'))
+    code = line.split('"', 1)[1].rsplit('"', 1)[0].replace("`n", "\n")
+    result = subprocess.run(  # noqa: S603 - fixed interpreter and arguments
+        [sys.executable, "-c", code, "localhost", "corvus-no-such-host.invalid"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert result.stdout.split() == ["corvus-no-such-host.invalid"]
