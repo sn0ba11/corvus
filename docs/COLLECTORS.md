@@ -21,6 +21,7 @@ The catalogue covers registered adapters in the public source, including those r
 | Snapchat Public Profile (`snapchat_public`) | Username | Public profile observations | Native online; limited fields vary by profile |
 | Telegram Public Page (`telegram_public`) | Username | Public profile/channel observations | Native online; not private chat collection |
 | TikTok Public Profile (`tiktok_public`) | Username | Public profile metadata | Native online; upstream access may be restricted |
+| Marketplace Profiles (`marketplace_profiles`) | Username | Vinted exact-login profile metadata; eBay profile page check; Adverts.ie member pages found through local SearXNG | Native online; one result per site. Vinted needs an exact login match. eBay is bot-protected, so a block or unrecognised page is inconclusive (open the URL in the Sock Browser) and only eBay's own "user was not found" page counts as a miss. Adverts.ie has no usernames, so it is name-matched against indexed member pages and is never reported as not found |
 | Steam Public Profile (`steam_public`) | Username | Public Steam profile metadata | Configured Steam Web API key |
 | GitHub Developer Identity (`github_developer_identity`) | Username | Public repository and signing-key correlation leads | Optional native online; not proof of ownership |
 | GitHub Public Discovery (`github_discovery`) | Username, name, email, domain | Public GitHub search evidence | Optional native online; rate limits and relevance constraints |

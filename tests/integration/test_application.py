@@ -882,6 +882,7 @@ def test_username_form_can_queue_every_compatible_collector(monkeypatch) -> None
         "nexfil",
         "social_analyzer",
         "tiktok_public",
+        "marketplace_profiles",
         "searxng_name_search",
         "username_public_profiles",
         "snapchat_public",
@@ -1831,6 +1832,7 @@ def test_analyst_can_follow_discovered_username_inside_email_case(monkeypatch) -
         "snapchat_public",
         "telegram_public",
         "tiktok_public",
+        "marketplace_profiles",
     }
     assert {run.pivot_source_finding_id for run in pivot_runs} == {finding_id}
     assert not any(run.pivot_automatic for run in pivot_runs)

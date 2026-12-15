@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New "Marketplace Profiles" username collector, selected by default, checks Vinted, eBay and Adverts.ie. Vinted counts only an exact username match. eBay is bot-protected, so a blocked or unrecognised page is reported as inconclusive with the link to open in the Sock Browser, and only eBay's own "user not found" page counts as a miss. Adverts.ie profiles have no usernames, so Corvus asks the local SearXNG for indexed member pages and compares the profile name; it never reports Adverts.ie as not found.
 - Blackbird is now installed by default. It was left out of installs while searches still selected it, so it always failed. The installer builds it on your machine from the official repository; Corvus does not ship Blackbird itself because it has no published licence.
 - The Windows Corvus shortcut now starts Corvus properly: it opens Docker Desktop if needed, starts any stopped Corvus services without rebuilding, checks they are running and opens the browser only once Corvus answers. A problem is explained in a message instead of a dead page.
 - New "Stop Corvus" shortcut stops Corvus and closes Docker Desktop (when nothing else is using it) to free its memory. Investigations and settings are kept. `start` and `stop` commands are also available in `OSINTWorkbench.ps1` and `scripts/installer.py`.

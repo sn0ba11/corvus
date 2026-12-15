@@ -24,6 +24,7 @@ PIVOT_TOOLS = (
     "snapchat_public",
     "telegram_public",
     "tiktok_public",
+    "marketplace_profiles",
     "maigret",
     "sherlock",
     "blackbird",

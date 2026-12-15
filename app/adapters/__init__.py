@@ -10,6 +10,7 @@ from app.adapters.github_developer_identity import GitHubDeveloperIdentityAdapte
 from app.adapters.github_discovery import GitHubDiscoveryAdapter
 from app.adapters.gleif import GLEIFAdapter
 from app.adapters.gravatar_public import GravatarPublicAdapter
+from app.adapters.marketplace_profiles import MarketplaceProfilesAdapter
 from app.adapters.openalex_scholar import OpenAlexScholarAdapter
 from app.adapters.otx_historical import OTXHistoricalURLAdapter
 from app.adapters.pgp_public import PGPPublicAdapter
@@ -42,5 +43,6 @@ REGISTRY[LiveSiteIntelligenceAdapter.tool_id] = LiveSiteIntelligenceAdapter
 REGISTRY[DomainRDAPAdapter.tool_id] = DomainRDAPAdapter
 REGISTRY[DomainRelationshipAdapter.tool_id] = DomainRelationshipAdapter
 REGISTRY[UsernamePublicProfilesAdapter.tool_id] = UsernamePublicProfilesAdapter
+REGISTRY[MarketplaceProfilesAdapter.tool_id] = MarketplaceProfilesAdapter
 
 __all__ = ["REGISTRY", "get_adapter"]

@@ -6,7 +6,7 @@ Corvus selects collectors according to the case identifier type. The [collector 
 
 ## Account searches
 
-Standard username searches combine general discovery tools with native public-profile lookups. The extended username search adds broader Maigret coverage and Naminter/WhatsMyName; this is slower and may produce more inconclusive results.
+Standard username searches combine general discovery tools with native public-profile lookups. The native lookups include Marketplace Profiles, which checks Vinted, eBay and Adverts.ie (Adverts.ie through the local SearXNG instance, because its profiles are numbered rather than named). The extended username search adds broader Maigret coverage and Naminter/WhatsMyName; this is slower and may produce more inconclusive results.
 
 Account evidence is grouped by platform and account identifiers while retaining source records. Validate accounts checks profile existence separately from identity linkage. A confirmed account is not proof that it belongs to a particular person. Review the underlying sources before accepting a correlation.
 

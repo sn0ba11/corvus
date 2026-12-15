@@ -206,7 +206,7 @@ def test_automatic_local_part_requires_independent_corroboration() -> None:
         queued = queue_automatic_username_pivots(db, investigation)
         db.flush()
 
-        assert len(queued) == 10
+        assert len(queued) == 11
         assert {run.query_value for run in queued} == {"fixture_nq7az"}
         assert {run.pivot_source_finding_id for run in queued} == {"finding-corroboration"}
         assert all(run.pivot_automatic for run in queued)
@@ -234,7 +234,7 @@ def test_automatic_queueing_requires_two_independent_source_tools() -> None:
         queued = queue_automatic_username_pivots(db, investigation)
         db.flush()
 
-        assert len(queued) == 10
+        assert len(queued) == 11
         assert {run.query_value for run in queued} == {"auto_handle"}
         assert all(run.pivot_automatic for run in queued)
         assert {run.pivot_source_finding_id for run in queued} == {"finding-auto"}
@@ -367,7 +367,7 @@ def test_name_handle_seed_queues_bounded_manual_username_sweep() -> None:
         queued = queue_seeded_username_sweep(db, investigation, candidate)
         db.flush()
 
-        assert len(queued) == 10
+        assert len(queued) == 11
         assert {run.query_value for run in queued} == {"alexmorgan"}
         assert {run.query_type for run in queued} == {"username"}
         assert {run.pivot_depth for run in queued} == {0}
@@ -401,6 +401,7 @@ def test_manual_and_automatic_queueing_are_bounded_and_audited() -> None:
             "snapchat_public",
             "telegram_public",
             "tiktok_public",
+            "marketplace_profiles",
         }
         assert {run.query_value for run in queued} == {"johnsmith"}
         assert {run.query_type for run in queued} == {"username"}

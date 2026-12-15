@@ -13,6 +13,7 @@ APP = Path(__file__).resolve().parents[2] / "app"
 # infrastructure lookups, WhatsMyName dataset) must stay on the default client.
 IMPERSONATING_MODULES = {
     "adapters/bing_name.py",
+    "adapters/marketplace_profiles.py",
     "adapters/phone_presence.py",
     "adapters/site_intelligence.py",
     "adapters/telegram_public.py",  # also serves snapchat_public

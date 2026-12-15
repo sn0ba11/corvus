@@ -56,6 +56,7 @@ CLEARANCE_REFRESH_INTERVAL_SECONDS = 60.0
 
 # Hosts each built-in collector family may send a logged-in session to.
 TIKTOK_SESSION_SCOPE = ("tiktok.com",)
+EBAY_SESSION_SCOPE = ("ebay.com",)
 PROFILE_PAGE_SESSION_SCOPE = (
     "instagram.com",
     "facebook.com",
