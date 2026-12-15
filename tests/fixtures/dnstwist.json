@@ -1,0 +1,7 @@
+[
+  {"fuzzer": "*original", "domain": "example.test", "dns_a": ["192.0.2.1"], "dns_aaaa": ["2001:db8::1"], "dns_mx": ["mail.example.test"], "dns_ns": ["ns1.example.test"]},
+  {"fuzzer": "addition", "domain": "examplea.test", "dns_a": ["192.0.2.10"], "dns_ns": ["ns.registrar.test"]},
+  {"fuzzer": "homoglyph", "domain": "examp1e.test", "dns_a": ["192.0.2.11"], "dns_aaaa": ["2001:db8::11"], "dns_mx": ["mx.examp1e.test"], "dns_ns": ["ns.registrar.test"]},
+  {"fuzzer": "tld-swap", "domain": "example.example", "dns_ns": ["ns.registrar.test"]},
+  {"fuzzer": "omission", "domain": "exmple.test"}
+]

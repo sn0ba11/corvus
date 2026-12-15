@@ -29,6 +29,8 @@ services:
       OSINT_RUNNER_HOLEHE_URL: http://holehe:8080
       OSINT_RUNNER_THEHARVESTER_URL: http://theharvester:8080
       OSINT_RUNNER_SUBFINDER_URL: http://subfinder:8080
+      OSINT_RUNNER_DNSTWIST_URL: http://dnstwist:8080
+      OSINT_RUNNER_MAILCAT_URL: http://mailcat:8080
       OSINT_RUNNER_INSTALOADER_URL: http://instaloader:8080
       OSINT_RUNNER_GALLERY_DL_URL: http://gallery-dl:8080
       OSINT_RUNNER_YT_DLP_METADATA_URL: http://yt-dlp:8080
@@ -62,6 +64,8 @@ services:
       holehe: {condition: service_healthy}
       theharvester: {condition: service_healthy}
       subfinder: {condition: service_healthy}
+      dnstwist: {condition: service_healthy}
+      mailcat: {condition: service_healthy}
       instaloader: {condition: service_healthy}
       gallery-dl: {condition: service_healthy}
       yt-dlp: {condition: service_healthy}
@@ -184,6 +188,18 @@ services:
     <<: *tool-common
     image: corvus-subfinder:latest
     build: {context: ., dockerfile: tool_containers/Dockerfile.subfinder, args: {TOOL_ID: subfinder, UPSTREAM_REPO: "https://github.com/projectdiscovery/subfinder.git", UPSTREAM_COMMIT: 0ed1b0b622fd94ac96877af3a7082117fca60772}}
+    mem_limit: 384m
+    cpus: 0.75
+  dnstwist:
+    <<: *tool-common
+    image: corvus-dnstwist:latest
+    build: {context: ., dockerfile: tool_containers/Dockerfile, args: {TOOL_ID: dnstwist, UPSTREAM_REPO: "https://github.com/elceef/dnstwist.git", UPSTREAM_COMMIT: 341395377f40761fe4152f43fd18eea757b6069a}}
+    mem_limit: 384m
+    cpus: 0.75
+  mailcat:
+    <<: *tool-common
+    image: corvus-mailcat:latest
+    build: {context: ., dockerfile: tool_containers/Dockerfile, args: {TOOL_ID: mailcat, UPSTREAM_REPO: "https://github.com/sharsil/mailcat.git", UPSTREAM_COMMIT: 7f61a59b68c594ea894bfc364517f08d23b07752}}
     mem_limit: 384m
     cpus: 0.75
   instaloader:

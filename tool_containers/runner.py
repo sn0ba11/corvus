@@ -37,6 +37,8 @@ EXECUTABLES = {
     "nexfil": "nexfil",
     "social_analyzer": "social-analyzer-osint",
     "subfinder": "subfinder",
+    "dnstwist": "dnstwist",
+    "mailcat": "mailcat",
 }
 ALLOWED_FLAGS = {
     "maigret": {
@@ -69,7 +71,16 @@ ALLOWED_FLAGS = {
     "nexfil": {"-u", "-t"},
     "social_analyzer": {"--username"},
     "subfinder": {"-d", "-o", "-oJ", "-cs", "-silent", "-timeout"},
+    # Deliberately omitted: --banners, --mxcheck, --lsh, --phash, --screenshots, --whois,
+    # --geoip, --dictionary, --tld, --nameservers and --useragent contact lookalike hosts
+    # or read arbitrary files.
+    "dnstwist": {"--registered", "--format", "--threads", "--output"},
+    # Deliberately omitted: --file, --tor, --list, -d, -v and --progressbar.
+    "mailcat": {"-s", "-t", "-m", "-p", "--proxy"},
 }
+# Commands default to 20 arguments; mailcat passes one -p pair per allowlisted provider.
+MAX_COMMAND_ARGS = {"mailcat": 64}
+DEFAULT_MAX_COMMAND_ARGS = 20
 FORBIDDEN = {"--ai", "--setup-ai", "--web", "--browse", "--pdf", "--update", "--self-check"}
 jobs: dict[str, dict[str, Any]] = {}
 lock = threading.Lock()
@@ -114,6 +125,8 @@ def probe_health() -> tuple[bool, str]:
             ),
         ],
         "subfinder": [executable, "-version"],
+        "dnstwist": [executable, "--version"],
+        "mailcat": [executable, "--help"],
     }
     try:
         result = subprocess.run(
@@ -384,7 +397,11 @@ def write_blackbird_public_enrichment(output: Path, command: list[str]) -> None:
 
 
 def validate(command: Any, job_id: str) -> list[str]:
-    if not isinstance(command, list) or not command or len(command) > 20:
+    if (
+        not isinstance(command, list)
+        or not command
+        or len(command) > MAX_COMMAND_ARGS.get(TOOL_ID, DEFAULT_MAX_COMMAND_ARGS)
+    ):
         raise ValueError("invalid command array")
     args = [str(item) for item in command]
     if args[0] != EXECUTABLES[TOOL_ID]:

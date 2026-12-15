@@ -76,6 +76,26 @@ unchecked by default. It is constrained to bounded JSON metadata output with dow
 and receives only a temporary Corvus-scoped Netscape cookie jar for Instagram/TikTok when the
 operator has enabled managed-browser session sharing. It does not read browser profile databases.
 
+## dnstwist
+
+- Copyright: Marcin Ulikowski and contributors
+- Project: `elceef/dnstwist`
+- Selected reference: commit `341395377f40761fe4152f43fd18eea757b6069a`
+- Licence: Apache-2.0
+- Source: `https://github.com/elceef/dnstwist/tree/341395377f40761fe4152f43fd18eea757b6069a`
+
+Corvus runs dnstwist only as a separate isolated tool container. The collector is optional and unchecked by default. It generates domain permutations and keeps those that resolve in DNS; options that contact lookalike hosts (banners, MX checks, fuzzy hashing, screenshots, WHOIS, GeoIP) are not passed. Registered lookalikes are reported as leads, not as malicious or subject-owned domains.
+
+## Mailcat
+
+- Copyright: sharsil, Soxoj and contributors
+- Project: `sharsil/mailcat`
+- Selected reference: commit `7f61a59b68c594ea894bfc364517f08d23b07752`
+- Licence: Apache-2.0
+- Source: `https://github.com/sharsil/mailcat/tree/7f61a59b68c594ea894bfc364517f08d23b07752`
+
+Corvus runs Mailcat only as a separate isolated tool container. The collector is optional, unchecked by default and individually selected because it probes provider signup, recovery and SMTP endpoints. Addresses it reports are leads, and provider errors are treated as inconclusive.
+
 ## yt-dlp
 
 - Copyright: yt-dlp contributors
