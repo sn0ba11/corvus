@@ -4,7 +4,6 @@ from pathlib import Path
 import httpx
 import pytest
 
-from app.adapters import username_public
 from app.adapters.username_public import UsernamePublicProfilesAdapter, lookup_spec
 from app.models.schemas import QueryType
 
@@ -29,7 +28,7 @@ async def test_exact_profiles_are_rich_and_partial_failures_do_not_erase_hits(tm
     result = await adapter.execute(adapter.build_command("@alice", QueryType.USERNAME, tmp_path, 30), tmp_path, 30, "@alice")
     findings = adapter.normalise_results(adapter.parse_results(result, tmp_path), "@alice", QueryType.USERNAME, "raw.json")
     positives = [finding for finding in findings if finding.status == "found"]
-    assert len(requests) == 9
+    assert len(requests) == 10
     assert {finding.platform for finding in positives} >= {"GitHub", "Hacker News", "Bluesky"}
     assert next(f for f in positives if f.platform == "GitHub").profile.followers == 12
     assert next(f for f in positives if f.platform == "Hacker News").profile.biography == "Public profile"
@@ -128,8 +127,6 @@ async def _run(tmp_path: Path, handler, query: str = "alice"):
 
 @pytest.mark.asyncio
 async def test_new_providers_exact_matches_carry_details_and_cross_links(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    # DEV Community is parsed but not queried by default; exercise its parsing here.
-    monkeypatch.setattr(username_public, "PROVIDERS", (*username_public.PROVIDERS, "devto"))
     def handler(request: httpx.Request) -> httpx.Response:
         body = NEW_BODIES.get(request.url.host)
         return httpx.Response(200, json=body) if body else httpx.Response(404)
@@ -159,6 +156,9 @@ async def test_new_providers_exact_matches_carry_details_and_cross_links(tmp_pat
     assert [(x["platform"], x["username"], x["source"]) for x in dev.metadata["linked_accounts"]] == [
         ("GitHub", "alice-gh", "github_username"), ("Twitter", "alice_tw", "twitter_username")]
     assert dev.metadata["external_url"] == "https://alice.example" and dev.metadata["created_at"].startswith("2015-12-27")
+    # dev.to is fetched with browser impersonation; the technique is recorded for the officer.
+    assert dev.metadata["fetch_profile"] == "chrome-impersonation"
+    assert "fetch_profile" not in findings["Keybase"].metadata
     chess = findings["Chess.com"]
     assert chess.metadata["linked_accounts"][0]["username"] == "alice_tv" and chess.profile.followers == 9
     assert details("Chess.com")["Country"] == "US" and chess.metadata["last_seen_at"]
@@ -172,8 +172,6 @@ async def test_new_providers_exact_matches_carry_details_and_cross_links(tmp_pat
 
 @pytest.mark.asyncio
 async def test_new_providers_reject_mismatches_closed_accounts_and_malformed_bodies(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    # DEV Community is parsed but not queried by default; exercise its parsing here.
-    monkeypatch.setattr(username_public, "PROVIDERS", (*username_public.PROVIDERS, "devto"))
     def mismatch(request: httpx.Request) -> httpx.Response:
         if request.url.host == "keybase.io":
             return httpx.Response(200, json={"them": [None]})
@@ -205,3 +203,18 @@ def test_new_provider_username_validation():
     assert lookup_spec("dockerhub", "abc") is None and lookup_spec("dockerhub", "Jess1")[1] == "jess1"
     assert lookup_spec("lichess", "x") is None and lookup_spec("codeberg", "a.b-c")[1] == "a.b-c"
     assert lookup_spec("devto", "a-b") is None
+
+
+@pytest.mark.asyncio
+async def test_devto_records_default_profile_when_impersonation_is_off(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    from types import SimpleNamespace
+
+    from app.services import egress_policy
+
+    monkeypatch.setattr(
+        egress_policy, "get_settings",
+        lambda: SimpleNamespace(browser_impersonation=False, http_proxy=None, https_proxy=None),
+    )
+    findings = await _run(tmp_path, lambda r: httpx.Response(200, json=NEW_BODIES.get(r.url.host) or {}))
+    dev = next(f for f in findings if f.platform == "DEV Community")
+    assert dev.metadata["fetch_profile"] == "corvus-default"

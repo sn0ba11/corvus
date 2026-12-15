@@ -6,7 +6,7 @@ import secrets
 import socket
 import string
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from html import unescape
 from typing import Any
@@ -15,7 +15,12 @@ from urllib.parse import quote, unquote, urlsplit, urlunsplit
 import httpx
 
 from app.models.db import Finding, Investigation
-from app.services.egress_policy import EgressPolicyError, read_bounded_response, safe_client
+from app.services.egress_policy import (
+    EgressPolicyError,
+    fetch_profile,
+    read_bounded_response,
+    safe_client,
+)
 
 Resolver = Callable[[str, int], Awaitable[list[str]]]
 MAX_VERIFY_TARGETS = 250
@@ -103,9 +108,12 @@ class VerificationResult:
     matched_identifier: bool | None = None
     evidence: dict[str, Any] | None = None
     limitation: str | None = None
+    fetch_profile: str | None = None
 
     def metadata(self) -> dict[str, Any]:
+        details: dict[str, Any] = {"fetch_profile": self.fetch_profile} if self.fetch_profile else {}
         return {
+            **details,
             "state": self.state,
             "existence_state": EXISTENCE_STATE_BY_PROFILE_STATE[self.state],
             "existence_confidence": EXISTENCE_CONFIDENCE_BY_PROFILE_STATE[self.state],
@@ -338,17 +346,20 @@ class ProfileVerifier:
             timeout=httpx.Timeout(12.0),
             user_agent="OSINT-Workbench/1 (+local authorised research)",
             resolver=self.resolver,
+            impersonate=True,
         )
         try:
             host_key = host.casefold().removeprefix("www.")
             try:
                 if host_key == "github.com":
-                    return await self._verify_github(target, client)
-                if host_key == "reddit.com" or host_key.endswith(".reddit.com"):
-                    return await self._verify_reddit(target, client)
-                if "gitlab" in host_key:
-                    return await self._verify_gitlab(target, client)
-                return await self._verify_html(target, client)
+                    result = await self._verify_github(target, client)
+                elif host_key == "reddit.com" or host_key.endswith(".reddit.com"):
+                    result = await self._verify_reddit(target, client)
+                elif "gitlab" in host_key:
+                    result = await self._verify_gitlab(target, client)
+                else:
+                    result = await self._verify_html(target, client)
+                return replace(result, fetch_profile=fetch_profile())
             except (httpx.HTTPError, EgressPolicyError, ProfileVerificationError, ValueError) as exc:
                 return VerificationResult(
                     target.finding_id,

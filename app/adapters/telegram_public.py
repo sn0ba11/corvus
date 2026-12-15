@@ -14,7 +14,7 @@ import httpx
 
 from app.adapters.base import Adapter, ExecutionResult, HealthResult, LogCallback
 from app.models.schemas import FindingRecord, FindingStatus, ProfileEvidence, QueryType
-from app.services.egress_policy import read_bounded_response, safe_client
+from app.services.egress_policy import fetch_profile, read_bounded_response, safe_client
 from app.services.telegram_intelligence import PUBLIC_USERNAME_RE
 
 MAX_RESPONSE_BYTES = 768 * 1024
@@ -176,14 +176,15 @@ class TelegramPublicAdapter(Adapter):
         if not self.username_pattern.fullmatch(username):
             return retain({"status": "unsupported_username",
                            "limitation": f"{self.platform_name} usernames cannot take this form; no request was made"})
+        technique = fetch_profile(proxy)
         try:
             async with asyncio.timeout(timeout):
-                client_context = httpx.AsyncClient(transport=self.transport, timeout=min(15.0, float(timeout)), follow_redirects=False, trust_env=False, headers={"User-Agent": USER_AGENT, "Accept": "text/html,application/xhtml+xml"}) if self.transport is not None else safe_client(timeout=min(15.0, float(timeout)), user_agent=USER_AGENT, proxy=proxy)
+                client_context = httpx.AsyncClient(transport=self.transport, timeout=min(15.0, float(timeout)), follow_redirects=False, trust_env=False, headers={"User-Agent": USER_AGENT, "Accept": "text/html,application/xhtml+xml"}) if self.transport is not None else safe_client(timeout=min(15.0, float(timeout)), user_agent=USER_AGENT, proxy=proxy, impersonate=True)
                 async with client_context as client:
                     response = await client.send(client.build_request("GET", url), stream=True)
                     try:
                         if response.status_code in {404, 410}:
-                            return retain({"status": "not_found", "http_status": response.status_code})
+                            return retain({"status": "not_found", "http_status": response.status_code, "fetch_profile": technique})
                         if response.status_code in {401, 403}:
                             return ExecutionResult(None, "", "", error_code="access_restricted", error_message="Provider restricted the public page request")
                         if response.status_code == 429:
@@ -201,7 +202,7 @@ class TelegramPublicAdapter(Adapter):
                     record = parser.result(username)
                     if self.preview_url_template and record.get("status") == "found" and record.get("entity_kind") == "channel":
                         record.update(await self._channel_preview(client, username))
-            return retain(record)
+            return retain({**record, "fetch_profile": technique})
         except TimeoutError:
             return ExecutionResult(None, "", "", timed_out=True, error_code="timeout", error_message=f"Public profile collection exceeded {timeout}s")
         except (httpx.HTTPError, ValueError) as exc:
