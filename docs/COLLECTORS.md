@@ -10,7 +10,7 @@ The catalogue covers registered adapters in the public source, including those r
 | --- | --- | --- | --- |
 | Maigret (`maigret`) | Username | Site results and profile fields | Container; extended all-sites search optional; MIT |
 | Sherlock (`sherlock`) | Username | Site account results | Container; DNS failures reduce coverage; MIT |
-| Blackbird (`blackbird`) | Username, email | Account candidates and metadata | Separately obtained compatible runtime; no redistribution permission identified |
+| Blackbird (`blackbird`) | Username, email | Account candidates and metadata | Built locally from the official repository by the installer; no redistribution permission identified, so Corvus never ships it |
 | Naminter (`naminter`) | Username | WhatsMyName site candidates | Optional container; pinned CC-BY-SA dataset |
 | Nexfil (`nexfil`) | Username | Candidate URLs | Container; independent verification required; MIT |
 | Social Analyzer (`social_analyzer`) | Username | Candidate profiles and metadata | Container; bounded results; AGPL |

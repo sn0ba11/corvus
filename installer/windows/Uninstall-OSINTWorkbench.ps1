@@ -59,6 +59,18 @@ try {
         Write-UninstallLog "Scheduled-task removal warning: $($_.Exception.Message)"
     }
 
+    try {
+        $desktopPath = [Environment]::GetFolderPath([Environment+SpecialFolder]::DesktopDirectory)
+        $programsPath = [Environment]::GetFolderPath([Environment+SpecialFolder]::Programs)
+        foreach ($name in @("Corvus.lnk", "Stop Corvus.lnk")) {
+            if ($desktopPath) { Remove-Item -LiteralPath (Join-Path $desktopPath $name) -Force -ErrorAction SilentlyContinue }
+            if ($programsPath) { Remove-Item -LiteralPath (Join-Path (Join-Path $programsPath "Corvus") $name) -Force -ErrorAction SilentlyContinue }
+        }
+        Write-UninstallLog "Removed the Corvus and Stop Corvus shortcuts."
+    } catch {
+        Write-UninstallLog "Shortcut removal warning: $($_.Exception.Message)"
+    }
+
     if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
         throw "Docker is required to stop and remove Corvus resources. Install or restore Docker Desktop, start it, and run the uninstaller again."
     }

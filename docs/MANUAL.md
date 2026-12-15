@@ -119,6 +119,14 @@ Corvus is designed for lawful, authorised searches of publicly accessible inform
 
 On an installed Windows or macOS build, use the Corvus application shortcut. On a source/development installation, start the Docker Compose stack from the project directory.
 
+### Starting and stopping on Windows
+
+The **Corvus** Desktop and Start Menu shortcut starts everything for you. If Docker Desktop is not running it is started (up to three minutes), any stopped Corvus services are started without rebuilding anything, and Corvus opens in your browser once it answers. If it is already running this takes a second or two. If a service cannot start, Corvus still opens and a message names the service. Problems are explained in a dialog and logged to `logs\launcher.log` in the install folder.
+
+The **Stop Corvus** shortcut (Desktop and Start Menu) stops all Corvus services after you confirm, keeping your investigations, settings and containers. Running searches are stopped. If no other containers are running it then closes Docker Desktop to give its memory back. Corvus stays stopped, even across a restart of Windows, until you use the Corvus shortcut again.
+
+From a terminal, `OSINTWorkbench.ps1 -Command start` and `-Command stop` do the same on Windows, and `python scripts/installer.py start` / `stop` start and stop the services on Linux and macOS.
+
 The application dashboard is normally published to a loopback address selected by the installer. The managed sock browser is a separate local-only browser desktop with its own persistent browser profile.
 
 The dashboard header shows the running Corvus version and build metadata. The **What's new** page lists user-visible changes introduced since the previously installed tracked build.

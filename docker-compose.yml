@@ -166,7 +166,6 @@ services:
     image: corvus-sherlock:latest
     build: {context: ., dockerfile: tool_containers/Dockerfile, args: {TOOL_ID: sherlock, UPSTREAM_REPO: "https://github.com/sherlock-project/sherlock.git", UPSTREAM_COMMIT: a38ba54fda799cd786a2ab67a50143e1a63169e6}}
   blackbird:
-    profiles: [blackbird]
     <<: *tool-common
     image: corvus-blackbird:latest
     build: {context: ., dockerfile: tool_containers/Dockerfile, args: {TOOL_ID: blackbird, UPSTREAM_REPO: "https://github.com/p1ngul1n0/blackbird.git", UPSTREAM_COMMIT: b45505080ef51bb3ef52dc29879ee6bef31e5b94, WMN_REPO: "https://github.com/WebBreacher/WhatsMyName.git", WMN_COMMIT: 7c445952f2c40689da8b5f677a591ff341f4a8db}}

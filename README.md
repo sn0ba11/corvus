@@ -13,7 +13,7 @@ Corvus is a local OSINT workbench for investigations, evidence review and report
 | Area | Features |
 | --- | --- |
 | [Investigation management](docs/INVESTIGATIONS.md) | Username, full name, email, phone and domain cases; multiple known identifiers; collector selection; live progress; retry; cross-case comparison |
-| [Account and web discovery](docs/DISCOVERY.md) | Maigret, Sherlock, optional Blackbird, extended username coverage, native public-profile collectors, web metasearch, account validation and evidence-backed pivots |
+| [Account and web discovery](docs/DISCOVERY.md) | Maigret, Sherlock, Blackbird, extended username coverage, native public-profile collectors, web metasearch, account validation and evidence-backed pivots |
 | [Browser and social evidence](docs/BROWSER.md) | Managed Chromium/Firefox, named browser profiles, explicit evidence capture, Instagram browser observations, Telegram and Discord imports, video metadata and individual TikTok evidence capture |
 | [Domains and organisations](docs/INFRASTRUCTURE.md) | Passive subdomains, RDAP, certificate and email relationships, historical URLs, bounded site intelligence, public IP/ASN enrichment, company registers and VAT validation |
 | [Evidence analysis](docs/ANALYSIS.md) | Unified account views, relationship graphs, timelines, historical captures, location observations, local image and face comparison, retained artifact analysis |
@@ -59,4 +59,4 @@ Use Corvus only for lawful, authorised activity. See [privacy](docs/PRIVACY.md) 
 
 Copyright (c) 2026 sn0ba11. Corvus uses the [PolyForm Noncommercial License 1.0.0](LICENSE), including its permitted purposes for government, educational and public safety organisations. Commercial exploitation requires separate permission. Retain the [copyright notice](COPYRIGHT).
 
-Third-party tools retain their own licences. Blackbird is optional and must be obtained separately with appropriate permission. See [third-party notices](THIRD_PARTY_NOTICES.md) and [attribution](LICENSES/ATTRIBUTIONS.md).
+Third-party tools retain their own licences. Blackbird has no published licence, so Corvus never ships it: the installer builds it on your machine from the official repository. See [third-party notices](THIRD_PARTY_NOTICES.md) and [attribution](LICENSES/ATTRIBUTIONS.md).

@@ -203,7 +203,7 @@ Buster is off by default. InVID-WeVerify's advanced tools need a free account cr
 
 Corvus release packages contain the Corvus source and launchers. Docker builds acquire upstream software separately on the user’s machine.
 
-- Blackbird currently has no detected redistribution licence and must remain excluded from redistributed packages or images unless upstream permission/licensing is obtained.
+- Blackbird currently has no detected redistribution licence. Corvus installs it by cloning and building the official repository on the user's machine; it must remain excluded from redistributed packages or images unless upstream permission/licensing is obtained.
 - GPL/AGPL collectors and SearXNG remain separately licensed works/services. Any redistributed images or derivatives must satisfy their own source, notice and network-use obligations.
 - WhatsMyName data remains CC-BY-SA-4.0 and carries its own attribution/share-alike requirements if redistributed.
 - MIT/BSD/Apache components retain their notices and licence texts as required.

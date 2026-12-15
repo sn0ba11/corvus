@@ -734,8 +734,8 @@ def test_standard_windows_installer_embeds_updateable_checkout_and_supports_full
     assert "taskkill.exe" in nsis
     assert "PRODUCT_ICON" in nsis
     assert "OSINTWorkbench.ico" in nsis
-    assert 'CreateShortCut "$DESKTOP\\Corvus.lnk" "$WINDIR\\explorer.exe" "$WorkbenchUrl" "$INSTDIR\\installer\\OSINTWorkbench.ico"' in nsis
-    assert 'CreateShortCut "$SMPROGRAMS\\Corvus\\Corvus.lnk" "$WINDIR\\explorer.exe" "$WorkbenchUrl" "$INSTDIR\\installer\\OSINTWorkbench.ico"' in nsis
+    assert 'CreateShortCut "$DESKTOP\\Corvus.lnk" "$SYSDIR\\WindowsPowerShell\\v1.0\\powershell.exe"' in nsis
+    assert 'CreateShortCut "$SMPROGRAMS\\Corvus\\Corvus.lnk" "$SYSDIR\\WindowsPowerShell\\v1.0\\powershell.exe"' in nsis
     assert 'DisplayIcon" "$INSTDIR\\installer\\OSINTWorkbench.ico"' in nsis
     assert 'CreateShortCut "$DESKTOP\\Corvus.lnk"' in nsis
     assert 'CreateShortCut "$SMPROGRAMS\\Corvus\\Corvus.lnk"' in nsis

@@ -23,6 +23,7 @@ CORE_SERVICES = (
     "app",
     "maigret",
     "sherlock",
+    "blackbird",
     "naminter",
     "holehe",
     "theharvester",
@@ -678,6 +679,39 @@ def status_command() -> None:
         print(STATE.read_text(encoding="utf-8"))
 
 
+def missing_services() -> list[str]:
+    """Services Compose considers enabled (profiles included) that are not running."""
+    enabled = [line.strip() for line in compose("config", "--services", capture=True).splitlines()]
+    running = {
+        line.strip()
+        for line in compose("ps", "--status", "running", "--services", capture=True, check=False).splitlines()
+    }
+    return [service for service in enabled if service and service not in running]
+
+
+def start_command() -> None:
+    prerequisites()
+    # --no-build: never rebuild; running containers are left untouched.
+    compose("up", "-d", "--no-build")
+    missing = missing_services()
+    for service in missing:
+        compose("up", "-d", "--no-build", service, check=False)
+    if missing:
+        missing = missing_services()
+    if missing:
+        print(f"Warning: these services are not running: {', '.join(missing)}", file=sys.stderr)
+    if not health(deadline=120):
+        print("Warning: Corvus did not report healthy within two minutes; run status for details.",
+              file=sys.stderr)
+    print(f"Corvus is available at {configured_url()}")
+
+
+def stop_command() -> None:
+    # stop (not down) keeps containers and volumes.
+    compose("stop")
+    print("Corvus stopped. Run the start command to bring it back.")
+
+
 def write_state(state: dict[str, object]) -> None:
     temporary = STATE.with_suffix(".json.tmp")
     temporary.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
@@ -686,7 +720,7 @@ def write_state(state: dict[str, object]) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Install, update, or recover Corvus.")
-    parser.add_argument("command", choices=("install", "update", "check-update", "rollback", "backup", "status"))
+    parser.add_argument("command", choices=("install", "update", "check-update", "rollback", "backup", "status", "start", "stop"))
     parser.add_argument(
         "--browser",
         action="store_true",
@@ -735,6 +769,10 @@ def main() -> None:
         rollback()
     elif args.command == "backup":
         backup()
+    elif args.command == "start":
+        start_command()
+    elif args.command == "stop":
+        stop_command()
     else:
         status_command()
 

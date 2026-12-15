@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet("install", "update", "rollback", "backup", "status", "shortcuts")]
+    [ValidateSet("install", "update", "rollback", "backup", "status", "shortcuts", "start", "stop")]
     [string]$Command,
     [switch]$Browser,
     [switch]$ForceAppRebuild,
@@ -12,19 +12,20 @@ $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $StatePath = Join-Path $Root ".install-state.json"
 $UnknownBuildCommit = "0000000000000000000000000000000000000000"
 $CoreServices = @(
-    "app", "maigret", "sherlock", "naminter", "holehe", "theharvester", "subfinder",
+    "app", "maigret", "sherlock", "blackbird", "naminter", "holehe", "theharvester", "subfinder",
     "dnstwist", "mailcat", "instaloader", "gallery-dl", "yt-dlp", "nexfil", "social_analyzer", "searxng", "browser-agent"
 )
 $AllServices = $CoreServices
 $BuildServices = @(
     "app", "tor", "searxng", "metasearch2", "browser-agent",
-    "maigret", "sherlock", "naminter", "holehe", "theharvester", "subfinder",
+    "maigret", "sherlock", "blackbird", "naminter", "holehe", "theharvester", "subfinder",
     "dnstwist", "mailcat", "instaloader", "gallery-dl", "yt-dlp", "nexfil", "social_analyzer"
 )
 $ImageTags = @{
     "app" = "corvus-app:latest"
     "maigret" = "corvus-maigret:latest"
     "sherlock" = "corvus-sherlock:latest"
+    "blackbird" = "corvus-blackbird:latest"
     "naminter" = "corvus-naminter:latest"
     "holehe" = "corvus-holehe:latest"
     "theharvester" = "corvus-theharvester:latest"
@@ -68,7 +69,6 @@ function Refresh-WindowsShortcuts {
     if ($env:OS -ne "Windows_NT") { return }
     $values = Get-EnvValues
     $port = if ($values.ContainsKey("OSINT_PORT")) { [string]$values["OSINT_PORT"] } else { "8000" }
-    $workbenchUrl = "http://127.0.0.1:$port"
 
     $desktop = [Environment]::GetFolderPath([Environment+SpecialFolder]::DesktopDirectory)
     if ([string]::IsNullOrWhiteSpace($desktop)) {
@@ -83,6 +83,14 @@ function Refresh-WindowsShortcuts {
     New-Item -ItemType Directory -Path $startMenu -Force | Out-Null
 
     $icon = Ensure-CorvusIcon
+    $powershellExe = Join-Path $env:WINDIR "System32\WindowsPowerShell\v1.0\powershell.exe"
+    $startScript = Join-Path $Root "Start-Corvus.ps1"
+    $stopScript = Join-Path $Root "Stop-Corvus.ps1"
+    foreach ($script in @($startScript, $stopScript)) {
+        if (-not (Test-Path -LiteralPath $script -PathType Leaf)) {
+            throw "Corvus launcher script is missing: '$script'."
+        }
+    }
     $shell = New-Object -ComObject WScript.Shell
     foreach ($target in @($desktop, $startMenu)) {
         Remove-Item -LiteralPath (Join-Path $target "Corvus.url") -Force -ErrorAction SilentlyContinue
@@ -93,14 +101,28 @@ function Refresh-WindowsShortcuts {
 
         $shortcutPath = Join-Path $target "Corvus.lnk"
         $shortcut = $shell.CreateShortcut($shortcutPath)
-        $shortcut.TargetPath = (Join-Path $env:WINDIR "explorer.exe")
-        $shortcut.Arguments = $workbenchUrl
+        $shortcut.TargetPath = $powershellExe
+        $shortcut.Arguments = "-NoLogo -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$startScript`""
         $shortcut.WorkingDirectory = $Root
-        $shortcut.Description = "Open Corvus"
+        $shortcut.Description = "Start Corvus and open it in the browser"
+        $shortcut.WindowStyle = 7
         $shortcut.IconLocation = "$icon,0"
         $shortcut.Save()
         if (-not (Test-Path -LiteralPath $shortcutPath -PathType Leaf)) {
             throw "Corvus shortcut creation reported success but '$shortcutPath' was not created."
+        }
+
+        $stopShortcutPath = Join-Path $target "Stop Corvus.lnk"
+        $stopShortcut = $shell.CreateShortcut($stopShortcutPath)
+        $stopShortcut.TargetPath = $powershellExe
+        $stopShortcut.Arguments = "-NoLogo -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$stopScript`""
+        $stopShortcut.WorkingDirectory = $Root
+        $stopShortcut.Description = "Stop Corvus and free its memory"
+        $stopShortcut.WindowStyle = 7
+        $stopShortcut.IconLocation = "$icon,0"
+        $stopShortcut.Save()
+        if (-not (Test-Path -LiteralPath $stopShortcutPath -PathType Leaf)) {
+            throw "Stop Corvus shortcut creation reported success but '$stopShortcutPath' was not created."
         }
     }
 
@@ -118,6 +140,7 @@ function Refresh-WindowsShortcuts {
 
     Write-Host "Desktop shortcut verified: $(Join-Path $desktop 'Corvus.lnk')"
     Write-Host "Start Menu shortcut verified: $(Join-Path $startMenu 'Corvus.lnk')"
+    Write-Host "Stop Corvus shortcuts verified: $(Join-Path $desktop 'Stop Corvus.lnk'), $(Join-Path $startMenu 'Stop Corvus.lnk')"
 }
 
 function Get-EnvValues {
@@ -807,6 +830,26 @@ function Rollback-Workbench {
     Write-Host "Previous application images restored. Restore the matching database backup if migrations changed."
 }
 
+function Start-CorvusLauncher {
+    # Windows runs the launcher (Docker Desktop, containers, health wait, browser).
+    if ($env:OS -eq "Windows_NT") {
+        & (Join-Path $Root "Start-Corvus.ps1")
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        return
+    }
+    Assert-Prerequisites
+    Invoke-Compose @("up", "-d", "--no-build")
+}
+
+function Stop-CorvusLauncher {
+    if ($env:OS -eq "Windows_NT") {
+        & (Join-Path $Root "Stop-Corvus.ps1")
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        return
+    }
+    Invoke-Compose @("stop")
+}
+
 Repair-UpdateProtocol
 
 switch ($Command) {
@@ -815,6 +858,8 @@ switch ($Command) {
     "rollback" { Rollback-Workbench }
     "backup" { Assert-Prerequisites; Backup-Database }
     "shortcuts" { Refresh-WindowsShortcuts }
+    "start" { Start-CorvusLauncher }
+    "stop" { Stop-CorvusLauncher }
     "status" {
         Assert-Prerequisites
         Invoke-Compose @("ps")

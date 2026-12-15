@@ -209,7 +209,8 @@ Section "Install Corvus" SEC_MAIN
 
   CreateDirectory "$SMPROGRAMS\Corvus"
   Delete "$SMPROGRAMS\Corvus\Corvus.url"
-  CreateShortCut "$SMPROGRAMS\Corvus\Corvus.lnk" "$WINDIR\explorer.exe" "$WorkbenchUrl" "$INSTDIR\installer\OSINTWorkbench.ico" 0 SW_SHOWNORMAL
+  CreateShortCut "$SMPROGRAMS\Corvus\Corvus.lnk" "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" "-NoLogo -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $\"$AppRoot\Start-Corvus.ps1$\"" "$INSTDIR\installer\OSINTWorkbench.ico" 0 SW_SHOWMINIMIZED
+  CreateShortCut "$SMPROGRAMS\Corvus\Stop Corvus.lnk" "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" "-NoLogo -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $\"$AppRoot\Stop-Corvus.ps1$\"" "$INSTDIR\installer\OSINTWorkbench.ico" 0 SW_SHOWMINIMIZED
   Delete "$SMPROGRAMS\Corvus\Check for Updates.lnk"
   CreateShortCut "$SMPROGRAMS\Corvus\Corvus Update.lnk" "$WINDIR\explorer.exe" "corvus-update://run" "$INSTDIR\installer\OSINTWorkbench.ico" 0 SW_SHOWNORMAL
   WriteRegStr HKCU "Software\Classes\corvus-update" "" "URL:Corvus Update"
@@ -224,7 +225,8 @@ Section "Install Corvus" SEC_MAIN
   Delete "$DESKTOP\Corvus.url"
   Delete "$DESKTOP\Corvus Sock Browser.url"
   Delete "$DESKTOP\OSINT Sock Browser.url"
-  CreateShortCut "$DESKTOP\Corvus.lnk" "$WINDIR\explorer.exe" "$WorkbenchUrl" "$INSTDIR\installer\OSINTWorkbench.ico" 0 SW_SHOWNORMAL
+  CreateShortCut "$DESKTOP\Corvus.lnk" "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" "-NoLogo -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $\"$AppRoot\Start-Corvus.ps1$\"" "$INSTDIR\installer\OSINTWorkbench.ico" 0 SW_SHOWMINIMIZED
+  CreateShortCut "$DESKTOP\Stop Corvus.lnk" "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" "-NoLogo -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $\"$AppRoot\Stop-Corvus.ps1$\"" "$INSTDIR\installer\OSINTWorkbench.ico" 0 SW_SHOWMINIMIZED
 
   WriteUninstaller "$INSTDIR\Uninstall Corvus.exe"
   CreateShortCut "$SMPROGRAMS\Corvus\Uninstall Corvus.lnk" "$INSTDIR\Uninstall Corvus.exe" "" "$INSTDIR\installer\OSINTWorkbench.ico" 0
@@ -266,6 +268,7 @@ Section "Uninstall"
 
   Delete "$DESKTOP\Corvus.url"
   Delete "$DESKTOP\Corvus.lnk"
+  Delete "$DESKTOP\Stop Corvus.lnk"
   Delete "$DESKTOP\OSINT Workbench.url"
   Delete "$DESKTOP\OSINT Sock Browser.url"
   RMDir /r "$SMPROGRAMS\Corvus"
