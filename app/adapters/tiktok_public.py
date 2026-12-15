@@ -12,6 +12,7 @@ import httpx
 
 from app.adapters.base import Adapter, ExecutionResult, HealthResult, LogCallback
 from app.models.schemas import FindingRecord, FindingStatus, ProfileEvidence, QueryType
+from app.services.browser_cookies import TIKTOK_SESSION_SCOPE
 from app.services.egress_policy import (
     EgressPolicyError,
     fetch_profile,
@@ -196,6 +197,7 @@ class TikTokPublicAdapter(Adapter):
                         user_agent=CURRENT_USER_AGENT,
                         proxy=proxy,
                         impersonate=True,
+                        session_scope=TIKTOK_SESSION_SCOPE,
                     )
                 )
                 async with client_context as client:

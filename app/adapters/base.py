@@ -110,6 +110,8 @@ class Adapter(ABC):
     recovery_endpoint: bool = False
     local_session_format: str | None = None
     local_session_flag: str = "--cookies-jar-file"
+    # Flag that carries the browser User-Agent alongside a local cookie jar, when the tool has one.
+    local_session_user_agent_flag: str | None = None
     default_selected: bool = True
     default_timeout: int = 180
     concurrency_limit: int = 1
@@ -273,6 +275,13 @@ class Adapter(ABC):
                         )
                     local_session_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
                     command = [*command, self.local_session_flag, str(local_session_file)]
+                    browser_user_agent = self._session_context.get("user_agent")
+                    if self.local_session_user_agent_flag and browser_user_agent:
+                        command = [
+                            *command,
+                            self.local_session_user_agent_flag,
+                            str(browser_user_agent),
+                        ]
                 else:
                     raise ValueError(f"unsupported local session format: {self.local_session_format}")
                 local_session_file.chmod(0o600)

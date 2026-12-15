@@ -168,9 +168,10 @@
       <label class="timeout-setting-card">
         <span class="timeout-setting-copy">
           <strong>Share authenticated browser sessions</strong>
-          <small>Allow supported collectors such as Instaloader and Maigret to use the authenticated sock-browser session when available.</small>
+          <small>Allow supported collectors (Instaloader, gallery-dl, yt-dlp, Maigret and the built-in TikTok, profile verification and profile enrichment collectors) to use the logged-in sock-browser session, and to reuse bot-check clearance cookies, when available. Use investigation (sock-puppet) accounts only.</small>
+          {% if not browser_sharing_deployment_enabled %}<small class="session-sharing-disabled">Session sharing is disabled by the deployment (OSINT_BROWSER_SHARE_SESSIONS=false), so this setting has no effect until the deployment setting is enabled.</small>{% endif %}
         </span>
-        <span class="timeout-setting-input"><input type="checkbox" name="browser_share_sessions" {% if runtime_options.browser_share_sessions %}checked{% endif %}><span>enabled</span></span>
+        <span class="timeout-setting-input"><input type="checkbox" name="browser_share_sessions" {% if runtime_options.browser_share_sessions %}checked{% endif %}><span>{% if not browser_sharing_deployment_enabled %}disabled by deployment{% else %}enabled{% endif %}</span></span>
       </label>
       <label class="timeout-setting-card">
         <span class="timeout-setting-copy">

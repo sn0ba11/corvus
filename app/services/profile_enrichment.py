@@ -5,11 +5,13 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from html.parser import HTMLParser
+from typing import Any
 from urllib.parse import urljoin, urlsplit
 from urllib.robotparser import RobotFileParser
 
 import httpx
 
+from app.services.browser_cookies import PROFILE_PAGE_SESSION_SCOPE, track_cookie_usage
 from app.services.egress_policy import (
     EgressPolicyError,
     fetch_profile,
@@ -33,11 +35,13 @@ class EnrichmentResult:
     canonical_url: str | None
     avatar_url: str | None
     fetch_profile: str | None = None
+    browser_cookies: dict[str, Any] | None = None
 
-    def metadata(self) -> dict[str, str | None]:
+    def metadata(self) -> dict[str, Any]:
         details = {"fetch_profile": self.fetch_profile} if self.fetch_profile else {}
         return {
             **details,
+            **(self.browser_cookies or {}),
             "source_url": self.source_url,
             "observed_at": self.observed_at.astimezone(UTC).isoformat(),
             "title": self.title,
@@ -153,36 +157,38 @@ class ProfileEnricher:
             user_agent="OSINT-Workbench/1 (+local authorised research)",
             resolver=self.resolver,
             impersonate=True,
+            session_scope=PROFILE_PAGE_SESSION_SCOPE,
         )
-        try:
-            if self.respect_robots:
-                await self._enforce_robots(url, client)
-            async with self._lock:
-                response, content = await self._request(
-                    client,
-                    url,
-                    accept="text/html,application/xhtml+xml",
-                    max_bytes=self.max_bytes,
-                )
-            if response.is_redirect:
-                raise ProfileEnrichmentError("profile redirects are blocked")
-            if response.status_code in {401, 403}:
-                raise ProfileEnrichmentError("profile requires authentication or denies access")
-            response.raise_for_status()
-            mime_type = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
-            if mime_type not in {"text/html", "application/xhtml+xml"}:
-                raise ProfileEnrichmentError("profile response is not HTML")
-        except EgressPolicyError as exc:
-            if "public, routable address" in str(exc):
-                raise ProfileEnrichmentError("private or non-routable profile host is blocked") from exc
-            if "exceeds" in str(exc):
-                raise ProfileEnrichmentError("profile page exceeds maximum size") from exc
-            raise ProfileEnrichmentError(f"profile retrieval blocked: {exc}") from exc
-        except httpx.HTTPError as exc:
-            raise ProfileEnrichmentError(f"profile retrieval failed: {exc}") from exc
-        finally:
-            if owns_client:
-                await client.aclose()
+        with track_cookie_usage() as cookie_usage:
+            try:
+                if self.respect_robots:
+                    await self._enforce_robots(url, client)
+                async with self._lock:
+                    response, content = await self._request(
+                        client,
+                        url,
+                        accept="text/html,application/xhtml+xml",
+                        max_bytes=self.max_bytes,
+                    )
+                if response.is_redirect:
+                    raise ProfileEnrichmentError("profile redirects are blocked")
+                if response.status_code in {401, 403}:
+                    raise ProfileEnrichmentError("profile requires authentication or denies access")
+                response.raise_for_status()
+                mime_type = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+                if mime_type not in {"text/html", "application/xhtml+xml"}:
+                    raise ProfileEnrichmentError("profile response is not HTML")
+            except EgressPolicyError as exc:
+                if "public, routable address" in str(exc):
+                    raise ProfileEnrichmentError("private or non-routable profile host is blocked") from exc
+                if "exceeds" in str(exc):
+                    raise ProfileEnrichmentError("profile page exceeds maximum size") from exc
+                raise ProfileEnrichmentError(f"profile retrieval blocked: {exc}") from exc
+            except httpx.HTTPError as exc:
+                raise ProfileEnrichmentError(f"profile retrieval failed: {exc}") from exc
+            finally:
+                if owns_client:
+                    await client.aclose()
 
         parser = _MetadataParser()
         try:
@@ -190,7 +196,11 @@ class ProfileEnricher:
             parser.close()
         except ValueError as exc:
             raise ProfileEnrichmentError("profile HTML could not be parsed") from exc
-        return replace(parser.result(url), fetch_profile=fetch_profile())
+        return replace(
+            parser.result(url),
+            fetch_profile=fetch_profile(),
+            browser_cookies=cookie_usage.metadata(),
+        )
 
     async def _request(
         self,

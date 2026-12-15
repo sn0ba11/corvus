@@ -10,6 +10,16 @@ from typing import Any
 SESSION_HOSTS: dict[str, tuple[str, ...]] = {
     "instaloader": ("instagram.com",),
     "gallery_dl": ("instagram.com", "tiktok.com"),
+    "yt_dlp_metadata": (
+        "youtube.com",
+        "google.com",
+        "instagram.com",
+        "facebook.com",
+        "tiktok.com",
+        "x.com",
+        "twitter.com",
+        "reddit.com",
+    ),
     "maigret": (
         "instagram.com",
         "facebook.com",
@@ -48,7 +58,7 @@ def validate_session_cookies(tool_id: str, value: Any) -> list[dict[str, Any]]:
         return []
     if tool_id not in SESSION_HOSTS:
         raise ValueError("this tool does not accept browser sessions")
-    if not isinstance(value, list) or len(value) > 100:
+    if not isinstance(value, list) or len(value) > 300:
         raise ValueError("invalid session cookie collection")
     selected: list[dict[str, Any]] = []
     for item in value:
@@ -60,7 +70,9 @@ def validate_session_cookies(tool_id: str, value: Any) -> list[dict[str, Any]]:
         path = str(item.get("path") or "/")
         if not COOKIE_NAME.fullmatch(name):
             raise ValueError("invalid session cookie name")
-        if len(cookie_value) > 8192 or any(char in cookie_value for char in "\r\n\t"):
+        if len(cookie_value) > 8192 or any(
+            ord(char) < 32 or ord(char) == 127 for char in cookie_value
+        ):
             raise ValueError("invalid session cookie value")
         if not domain_allowed(domain, SESSION_HOSTS[tool_id]):
             raise ValueError("session cookie domain is outside the collector scope")

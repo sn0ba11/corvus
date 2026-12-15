@@ -45,11 +45,16 @@ class YtDlpMetadataAdapter(Adapter):
     tool_id = "yt_dlp_metadata"
     display_name = "yt-dlp video metadata"
     executable = "yt-dlp"
-    capabilities = frozenset({"video_metadata", "metadata_only", "explicit_url"})
+    capabilities = frozenset(
+        {"video_metadata", "metadata_only", "explicit_url", "session_aware"}
+    )
     supported_query_types = frozenset()
     default_selected = False
     default_timeout = 60
     concurrency_limit = 1
+    local_session_format = "netscape_cookie_jar"
+    local_session_flag = "--cookies"
+    local_session_user_agent_flag = "--user-agent"
 
     async def healthcheck(self) -> HealthResult:
         return await super().healthcheck()

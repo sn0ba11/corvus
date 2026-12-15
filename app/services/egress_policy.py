@@ -81,6 +81,7 @@ def safe_client(
     resolver: Resolver | None = None,
     impersonate: bool = False,
     space_requests: bool = True,
+    session_scope: tuple[str, ...] = (),
 ) -> httpx.AsyncClient:
     """Create the standard Corvus client for untrusted third-party HTTP(S) targets.
 
@@ -92,6 +93,13 @@ def safe_client(
     when the ``browser_impersonation`` setting is on; otherwise behaviour is the standard one.
     ``space_requests=False`` skips per-host spacing (Retry-After back-off still applies), for
     sequential same-site crawlers whose page limits would otherwise outrun their timeout.
+
+    ``session_scope`` lists the hosts this collector may send a logged-in managed-browser session
+    to. A session cookie is attached only when the request host is inside both the cookie's
+    domain and this scope; without a scope no session cookie is ever sent. Bot-protection
+    clearance cookies (no account identity) are attached to any host inside their own domain,
+    but never through a proxy. Whenever a browser cookie is attached the request also carries the
+    browser's User-Agent so the cookie and the client match.
     """
 
     from app.services.pacing import PacedTransport, get_pacer
@@ -102,6 +110,7 @@ def safe_client(
         proxy=_normalise_proxy(proxy),
         impersonate=impersonate and settings.browser_impersonation,
         client_user_agent=user_agent,
+        session_scope=tuple(item.lower().lstrip(".") for item in session_scope),
     )
     return httpx.AsyncClient(
         timeout=timeout,
@@ -226,16 +235,20 @@ class PinnedDNSTransport(httpx.AsyncBaseTransport):
         proxy: str | None = None,
         impersonate: bool = False,
         client_user_agent: str | None = None,
+        session_scope: tuple[str, ...] = (),
     ) -> None:
+        self._session_scope = session_scope
         self._inner = inner
         self._proxy = _normalise_proxy(proxy)
         self._resolve = resolver if resolver is not None else _default_resolve
         self._impersonate = impersonate
         self._client_user_agent = client_user_agent
         self._plain: httpx.AsyncBaseTransport | None = None
-        self._impersonators: dict[str | None, httpx.AsyncBaseTransport] = {}
+        self._impersonators: dict[tuple[str | None, str | None], httpx.AsyncBaseTransport] = {}
 
-    def _select_transport(self, url: httpx.URL) -> httpx.AsyncBaseTransport:
+    def _select_transport(
+        self, url: httpx.URL, impersonation_target: str | None = None
+    ) -> httpx.AsyncBaseTransport:
         """Pick the transport for this request (injected, impersonating, or standard httpx).
 
         An HTTP(S) proxy would receive the hostname in CONNECT and resolve it itself, so
@@ -247,18 +260,62 @@ class PinnedDNSTransport(httpx.AsyncBaseTransport):
             return self._inner
         proxy = self._proxy or _configured_proxy(url)
         if self._impersonate and not is_http_proxy(proxy):
-            existing = self._impersonators.get(proxy)
+            key = (proxy, impersonation_target)
+            existing = self._impersonators.get(key)
             if existing is None:
-                from app.services.impersonation import ImpersonatingTransport
+                from app.services.impersonation import IMPERSONATE_TARGET, ImpersonatingTransport
 
                 existing = ImpersonatingTransport(
-                    proxy=proxy, client_user_agent=self._client_user_agent
+                    proxy=proxy,
+                    impersonate=impersonation_target or IMPERSONATE_TARGET,
+                    client_user_agent=self._client_user_agent,
                 )
-                self._impersonators[proxy] = existing
+                self._impersonators[key] = existing
             return existing
         if self._plain is None:
             self._plain = httpx.AsyncHTTPTransport(proxy=proxy)
         return self._plain
+
+    def _attach_browser_cookies(self, request: httpx.Request) -> str | None:
+        """Attach in-scope browser cookies and the matching User-Agent to this request.
+
+        Decided per request host (redirects are followed by callers, one request at a time), so a
+        cookie can never follow a redirect or a subject-controlled link to another host. Returns
+        the curl_cffi impersonation target matching the browser's Chrome version, if any.
+        """
+
+        from app.services.browser_cookies import select_request_cookies
+
+        url = request.url
+        # Only the headers set by the caller are kept as the base so a retry of the same
+        # request (rate-limit back-off) never stacks cookies.
+        base_cookie = request.extensions.setdefault(
+            "corvus_cookie_base", request.headers.get("cookie")
+        )
+        effective_proxy = self._proxy or _configured_proxy(url)
+        selection = select_request_cookies(
+            host=url.host,
+            path=url.path or "/",
+            https=url.scheme == "https",
+            session_scope=self._session_scope,
+            allow_clearance=effective_proxy is None,
+            allow_session=effective_proxy is None,
+        )
+        if selection is None:
+            if base_cookie is None:
+                request.headers.pop("cookie", None)
+            else:
+                request.headers["cookie"] = base_cookie
+            return None
+        request.headers["cookie"] = (
+            f"{base_cookie}; {selection.header}" if base_cookie else selection.header
+        )
+        request.headers["user-agent"] = selection.user_agent
+        if not self._impersonate:
+            return None
+        from app.services.impersonation import impersonation_target_for_user_agent
+
+        return impersonation_target_for_user_agent(selection.user_agent)
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         url = request.url
@@ -269,13 +326,16 @@ class PinnedDNSTransport(httpx.AsyncBaseTransport):
         hostname = url.host
         if not hostname:
             raise EgressPolicyError("outbound request URL has no hostname")
+        impersonation_target = self._attach_browser_cookies(request)
         try:
             ipaddress.ip_address(hostname)
         except ValueError:
             pass
         else:
             _require_global_address(hostname)
-            return await self._select_transport(url).handle_async_request(request)
+            return await self._select_transport(url, impersonation_target).handle_async_request(
+                request
+            )
 
         port = url.port or (443 if url.scheme == "https" else 80)
         try:
@@ -288,7 +348,7 @@ class PinnedDNSTransport(httpx.AsyncBaseTransport):
             _require_global_address(address)
 
         pinned = addresses[0]
-        transport = self._select_transport(url)
+        transport = self._select_transport(url, impersonation_target)
         if getattr(transport, "supports_pinned_address", False):
             # The transport connects to the pinned address itself (curl RESOLVE) while keeping
             # the original URL host for Host/SNI; it must never resolve the hostname again.

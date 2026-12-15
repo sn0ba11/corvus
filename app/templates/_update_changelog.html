@@ -9,6 +9,13 @@
     {% endif %}
   </div>
 
+  {% if release_notes %}
+  <h3>{{ release_notes.title }}</h3>
+  <ul class="changelog-details release-notes">
+    {% for note in release_notes.notes %}<li>{{ note }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+
   {% if update_changelog and update_changelog.changes %}
   <details class="technical-update-record">
     <summary>Technical record from the most recent update</summary>
@@ -34,7 +41,7 @@
       </table>
     </div>
   </details>
-  {% else %}
+  {% elif not release_notes %}
   <p>See the full changelog for this release.</p>
   {% endif %}
 </section>

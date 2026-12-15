@@ -89,11 +89,59 @@ MAIGRET_SESSION_HOSTS = tuple(
     ).split(",")
     if item.strip()
 )
+YT_DLP_SESSION_HOSTS = (
+    "youtube.com",
+    "google.com",
+    "instagram.com",
+    "facebook.com",
+    "tiktok.com",
+    "x.com",
+    "twitter.com",
+    "reddit.com",
+)
+PROFILE_PAGE_SESSION_HOSTS = (
+    "instagram.com",
+    "facebook.com",
+    "tiktok.com",
+    "x.com",
+    "twitter.com",
+    "linkedin.com",
+    "reddit.com",
+)
 SESSION_EXPORT_HOSTS: dict[str, tuple[str, ...]] = {
     "instaloader": ("instagram.com",),
     "gallery_dl": ("instagram.com", "tiktok.com"),
     "maigret": MAIGRET_SESSION_HOSTS,
+    "yt_dlp_metadata": YT_DLP_SESSION_HOSTS,
+    # In-app (built-in) collectors: the app narrows these further per collector.
+    "tiktok_public": ("tiktok.com",),
+    "profile_pages": PROFILE_PAGE_SESSION_HOSTS,
 }
+# Cookies a bot-protection layer sets once a browser has passed its check. They identify the
+# browser and network, not an account. Keep in step with app/services/browser_cookies.py
+# (a unit test asserts the two lists are identical).
+CLEARANCE_COOKIE_NAMES = frozenset(
+    {
+        "cf_clearance",
+        "__cf_bm",
+        "datadome",
+        "_abck",
+        "bm_sz",
+        "ak_bmsc",
+        "bm_sv",
+        "reese84",
+        "_px3",
+        "_pxvid",
+        "_pxhd",
+        "pxcts",
+        "aws-waf-token",
+    }
+)
+CLEARANCE_COOKIE_PREFIXES = ("incap_ses_", "visid_incap_", "nlbi_")
+MAX_CLEARANCE_COOKIES = 200
+MAX_SESSION_COOKIES = 100
+COOKIE_NAME_RE = re.compile(r"^[!#$%&'*+\-.^_`|~0-9A-Za-z]{1,256}$")
+
 INTEGRAL_NAVIGATION_HOSTS = (
     "instagram.com",
     "facebook.com",
@@ -201,7 +249,14 @@ class ResumeRequest(BaseModel):
 
 
 class SessionExportRequest(BaseModel):
-    collector_id: Literal["instaloader", "gallery_dl", "maigret"]
+    collector_id: Literal[
+        "instaloader",
+        "gallery_dl",
+        "maigret",
+        "yt_dlp_metadata",
+        "tiktok_public",
+        "profile_pages",
+    ]
 
 
 class ProfileSwitchRequest(BaseModel):
@@ -227,6 +282,13 @@ class SessionExportResult(BaseModel):
     exported_at: datetime
     scope_hosts: tuple[str, ...]
     authenticated: bool
+    user_agent: str = Field(min_length=1, max_length=512)
+    accept_language: str = Field(min_length=1, max_length=256)
+    cookies: list[SessionCookie]
+
+
+class ClearanceExportResult(BaseModel):
+    exported_at: datetime
     user_agent: str = Field(min_length=1, max_length=512)
     accept_language: str = Field(min_length=1, max_length=256)
     cookies: list[SessionCookie]
@@ -286,25 +348,20 @@ def authenticated_session_names(
             return getattr(cookie, field)
         return cookie.get(field)
 
-    instagram_names = {
-        str(cookie_value(cookie, "name") or "")
-        for cookie in raw_cookies
-        if cookie_domain_allowed(
-            str(cookie_value(cookie, "domain") or ""), ("instagram.com",)
-        )
-    }
-    facebook_names = {
-        str(cookie_value(cookie, "name") or "")
-        for cookie in raw_cookies
-        if cookie_domain_allowed(
-            str(cookie_value(cookie, "domain") or ""), ("facebook.com",)
-        )
-    }
-    tiktok_names = {
-        str(cookie_value(cookie, "name") or "")
-        for cookie in raw_cookies
-        if cookie_domain_allowed(str(cookie_value(cookie, "domain") or ""), ("tiktok.com",))
-    }
+    def names_for(hosts: tuple[str, ...]) -> set[str]:
+        return {
+            str(cookie_value(cookie, "name") or "")
+            for cookie in raw_cookies
+            if cookie_domain_allowed(str(cookie_value(cookie, "domain") or ""), hosts)
+        }
+
+    instagram_names = names_for(("instagram.com",))
+    facebook_names = names_for(("facebook.com",))
+    tiktok_names = names_for(("tiktok.com",))
+    google_names = names_for(("google.com", "youtube.com"))
+    x_names = names_for(("x.com", "twitter.com"))
+    linkedin_names = names_for(("linkedin.com",))
+    reddit_names = names_for(("reddit.com",))
     active: list[str] = []
     if {"sessionid", "csrftoken"}.issubset(instagram_names):
         active.append("instagram")
@@ -312,6 +369,15 @@ def authenticated_session_names(
         active.append("facebook")
     if tiktok_names.intersection({"sessionid", "sessionid_ss", "sid_tt"}):
         active.append("tiktok")
+    # Google: SID or __Secure-1PSID is the account login; the other cookies only accompany it.
+    if google_names.intersection({"SID", "__Secure-1PSID"}):
+        active.append("google")
+    if "auth_token" in x_names:
+        active.append("x")
+    if "li_at" in linkedin_names:
+        active.append("linkedin")
+    if reddit_names.intersection({"reddit_session", "token_v2"}):
+        active.append("reddit")
     return tuple(active)
 
 
@@ -354,6 +420,63 @@ async def browser_session_identity(context: BrowserContext) -> tuple[str, str]:
     return user_agent, format_accept_language(payload.get("languages"))
 
 
+def is_clearance_cookie_name(name: str) -> bool:
+    return name in CLEARANCE_COOKIE_NAMES or name.startswith(CLEARANCE_COOKIE_PREFIXES)
+
+
+def cookie_is_exportable(name: str, value: str, domain: str, path: str) -> bool:
+    """Same rules the tool runners apply, so one bad cookie cannot make a runner reject a job."""
+
+    return (
+        bool(COOKIE_NAME_RE.fullmatch(name))
+        and len(value) <= 8192
+        and not any(ord(char) < 32 or ord(char) == 127 for char in value)
+        and bool(domain)
+        and len(domain) <= 253
+        and not any(ord(char) < 32 or ord(char) == 127 for char in domain)
+        and path.startswith("/")
+        and len(path) <= 1024
+        and not any(ord(char) < 32 or ord(char) == 127 for char in path)
+    )
+
+
+def filter_clearance_cookies(raw_cookies: list[dict[str, object]]) -> list[SessionCookie]:
+    """Clearance cookies only, for any host, validated and bounded."""
+
+    now = time.time()
+    selected: list[SessionCookie] = []
+    for raw in raw_cookies:
+        name = str(raw.get("name") or "")
+        if not is_clearance_cookie_name(name):
+            continue
+        domain = str(raw.get("domain") or "")
+        value = str(raw.get("value") or "")
+        path = str(raw.get("path") or "/")
+        raw_expires = raw.get("expires", -1)
+        try:
+            expires = float(raw_expires) if isinstance(raw_expires, str | int | float) else -1
+        except ValueError:
+            expires = -1
+        if not cookie_is_exportable(name, value, domain, path):
+            continue
+        if expires > 0 and expires <= now:
+            continue
+        if len(selected) >= MAX_CLEARANCE_COOKIES:
+            break
+        selected.append(
+            SessionCookie(
+                name=name,
+                value=value,
+                domain=domain,
+                path=path,
+                expires=expires,
+                secure=bool(raw.get("secure")),
+                http_only=bool(raw.get("httpOnly")),
+            )
+        )
+    return selected
+
+
 def filter_session_cookies(
     raw_cookies: list[dict[str, object]], scope_hosts: tuple[str, ...]
 ) -> list[SessionCookie]:
@@ -377,11 +500,12 @@ def filter_session_cookies(
             or len(domain) > 253
             or len(path) > 1024
             or not cookie_domain_allowed(domain, scope_hosts)
+            or not cookie_is_exportable(name, value, domain, path if path else "/")
         ):
             continue
         if expires > 0 and expires <= now:
             continue
-        if len(selected) >= 100:
+        if len(selected) >= MAX_SESSION_COOKIES:
             break
         selected.append(
             SessionCookie(
@@ -1400,6 +1524,22 @@ async def export_session(
         exported_at=datetime.now(UTC),
         scope_hosts=scope_hosts,
         authenticated=authenticated,
+        user_agent=user_agent,
+        accept_language=accept_language,
+        cookies=cookies,
+    )
+
+
+@app.post("/v1/clearance/export", response_model=ClearanceExportResult)
+async def export_clearance(_: None = Depends(require_token)) -> ClearanceExportResult:
+    """Return only bot-protection clearance cookies (any host) plus the browser identity."""
+
+    if _context is None:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "browser is not ready")
+    cookies = filter_clearance_cookies(await _context.cookies())
+    user_agent, accept_language = await browser_session_identity(_context)
+    return ClearanceExportResult(
+        exported_at=datetime.now(UTC),
         user_agent=user_agent,
         accept_language=accept_language,
         cookies=cookies,

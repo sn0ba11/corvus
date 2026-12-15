@@ -297,3 +297,37 @@ async def test_browser_client_rejects_mismatched_session_bundle() -> None:
     client = BrowserAgentClient(settings, transport=httpx.MockTransport(handler))
     with pytest.raises(BrowserAgentError, match="invalid session bundle"):
         await client.export_session("instaloader")
+
+
+@pytest.mark.asyncio
+async def test_clearance_export_client_validates_and_parses() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/v1/clearance/export"
+        assert request.headers["authorization"].startswith("Bearer ")
+        return httpx.Response(
+            200,
+            json={
+                "exported_at": "2026-01-01T00:00:00+00:00",
+                "user_agent": "Mozilla/5.0 Synthetic Chrome/131.0",
+                "accept_language": "en-IE,en;q=0.9",
+                "cookies": [
+                    {"name": "cf_clearance", "value": "synthetic", "domain": ".example.org"}
+                ],
+            },
+        )
+
+    settings = Settings(  # type: ignore[call-arg]
+        _env_file=None, browser_enabled=True, browser_agent_token="token-" + "x" * 40
+    )
+    client = BrowserAgentClient(settings, transport=httpx.MockTransport(handler))
+    result = await client.export_clearance()
+    assert result.cookies[0].name == "cf_clearance"
+    assert "synthetic" not in repr(result)
+    with pytest.raises(BrowserAgentError, match="does not accept"):
+        await client.export_session("sherlock")
+
+    def broken(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(500)
+
+    with pytest.raises(BrowserAgentError):
+        await BrowserAgentClient(settings, transport=httpx.MockTransport(broken)).export_clearance()

@@ -22,6 +22,11 @@ from app.services.automatic_wayback import (
     discover_automatic_wayback,
 )
 from app.services.browser_agent import BrowserAgentClient, BrowserAgentError
+from app.services.browser_cookies import (
+    CONTAINER_SESSION_SCOPES,
+    CookieUsage,
+    track_cookie_usage,
+)
 from app.services.deduplication import canonical_url_score, dedupe_key
 from app.services.location_intelligence import seed_declared_locations
 from app.services.pivots import queue_automatic_identity_pivots
@@ -31,6 +36,14 @@ from app.services.profile_verification import (
     verification_targets,
 )
 from app.services.runtime_settings import get_runtime_options
+from app.services.session_sharing import (
+    IN_APP_SESSION_EXPORTS,
+    InAppSession,
+    attach_container_session,
+    in_app_session,
+    prepare_in_app_session,
+    sharing_enabled,
+)
 
 
 def _generic_display_name(value: object, platform: str | None) -> bool:
@@ -477,6 +490,15 @@ class JobManager:
             self.cancelled.discard(investigation_id)
             self.adapters.pop(investigation_id, None)
 
+    @staticmethod
+    def _audit(investigation_id: str, event_type: str, details: dict[str, Any]) -> None:
+        with SessionLocal.begin() as db:
+            db.add(
+                AuditEvent(
+                    investigation_id=investigation_id, event_type=event_type, details=details
+                )
+            )
+
     async def _run_tool(self, investigation_id: str, run_id: str) -> None:
         with SessionLocal() as db:
             run = db.get(ToolRun, run_id)
@@ -512,72 +534,49 @@ class JobManager:
             with SessionLocal() as db:
                 runtime_options = get_runtime_options(db)
             session_mode = "anonymous"
-            if (
-                health.healthy
-                and settings.browser_enabled
-                and settings.browser_share_sessions
-                and runtime_options["browser_share_sessions"]
-                and tool_id in {"instaloader", "gallery_dl", "maigret"}
+            clearance_supplied = False
+            app_session: InAppSession | None = None
+            cookie_usage: CookieUsage | None = None
+            share_enabled = health.healthy and sharing_enabled(settings, runtime_options)
+            if share_enabled and tool_id in IN_APP_SESSION_EXPORTS:
+                # Built-in collector: the egress layer attaches the cookies, scoped per request.
+                app_session = await prepare_in_app_session(
+                    settings=settings,
+                    client=BrowserAgentClient(settings),
+                    collector_id=tool_id,
+                    runtime_options=runtime_options,
+                    audit=lambda event_type, details: self._audit(
+                        investigation_id, event_type, details
+                    ),
+                    run_id=run_id,
+                )
+                if app_session.supplied:
+                    session_mode = "managed_browser"
+            elif (
+                share_enabled
+                and tool_id in CONTAINER_SESSION_SCOPES
+                and proxy_name
+                and getattr(settings, proxy_name, None)
             ):
-                try:
-                    bundle = await BrowserAgentClient(settings).export_session(tool_id)
-                except BrowserAgentError as exc:
-                    with SessionLocal.begin() as db:
-                        db.add(
-                            AuditEvent(
-                                investigation_id=investigation_id,
-                                event_type="collector_session_unavailable",
-                                details={
-                                    "tool": tool_id,
-                                    "run_id": run_id,
-                                    "error_code": exc.code,
-                                },
-                            )
-                        )
-                else:
-                    cookie_count = len(bundle.cookies)
-                    scope_hosts = list(bundle.scope_hosts)
-                    if bundle.authenticated and bundle.cookies:
-                        adapter.set_session_context(
-                            [cookie.runner_payload() for cookie in bundle.cookies],
-                            user_agent=bundle.user_agent,
-                            accept_language=bundle.accept_language,
-                        )
-                        browser_identity_supplied = bool(
-                            bundle.user_agent and bundle.accept_language
-                        )
-                        session_mode = "managed_browser"
-                        with SessionLocal.begin() as db:
-                            db.add(
-                                AuditEvent(
-                                    investigation_id=investigation_id,
-                                    event_type="collector_session_supplied",
-                                    details={
-                                        "tool": tool_id,
-                                        "run_id": run_id,
-                                        "cookie_count": cookie_count,
-                                        "scope_hosts": scope_hosts,
-                                        "browser_identity_supplied": browser_identity_supplied,
-                                        "source": "managed_browser",
-                                    },
-                                )
-                            )
-                    else:
-                        with SessionLocal.begin() as db:
-                            db.add(
-                                AuditEvent(
-                                    investigation_id=investigation_id,
-                                    event_type="collector_session_unavailable",
-                                    details={
-                                        "tool": tool_id,
-                                        "run_id": run_id,
-                                        "error_code": "browser_not_authenticated",
-                                        "cookie_count": cookie_count,
-                                        "scope_hosts": scope_hosts,
-                                    },
-                                )
-                            )
-                    del bundle
+                # A proxy or Tor route would present the logged-in account (and IP-bound
+                # clearance) from a new address, which platforms treat as account takeover.
+                self._audit(
+                    investigation_id,
+                    "collector_session_unavailable",
+                    {"tool": tool_id, "run_id": run_id, "error_code": "proxy_in_use"},
+                )
+            elif share_enabled and tool_id in CONTAINER_SESSION_SCOPES:
+                container_outcome = await attach_container_session(
+                    adapter,
+                    tool_id,
+                    client=BrowserAgentClient(settings),
+                    audit=lambda event_type, details: self._audit(
+                        investigation_id, event_type, details
+                    ),
+                    run_id=run_id,
+                )
+                session_mode = container_outcome.session_mode
+                clearance_supplied = container_outcome.clearance_supplied
             await self.emit(
                 investigation_id,
                 "tool",
@@ -587,6 +586,7 @@ class JobManager:
                     "display_name": display_name,
                     "status": RunStatus.RUNNING,
                     "session_mode": session_mode,
+                    "clearance_supplied": clearance_supplied,
                     "started_at": started_at.isoformat(),
                     "timeout_seconds": timeout,
                 },
@@ -620,6 +620,8 @@ class JobManager:
                     error_message=error_message,
                 )
                 raw_ref = str(live_log_path)
+                if app_session is not None:
+                    app_session.close()
                 self._persist_results(
                     run_id,
                     investigation_id,
@@ -674,8 +676,14 @@ class JobManager:
                     ),
                 )
                 await log("output", result.error_message or "")
+            elif app_session is not None:
+                with app_session.activate() as cookie_usage:
+                    result = await adapter.execute(command, output_dir, timeout, query, log)
             else:
-                result = await adapter.execute(command, output_dir, timeout, query, log)
+                with track_cookie_usage() as cookie_usage:
+                    result = await adapter.execute(command, output_dir, timeout, query, log)
+            if app_session is not None:
+                app_session.close()
             self._append_live_log(live_log_path, "output", "Collector execution finished.")
             raw_ref = str(live_log_path)
             if not result.error_code and not result.timed_out:
@@ -736,9 +744,20 @@ class JobManager:
                                     },
                                 )
                             )
-                    elif session_mode == "managed_browser":
+                    elif session_mode == "managed_browser" and app_session is None:
                         for finding in findings:
                             finding.metadata["authenticated_session"] = "managed_browser"
+                    if cookie_usage is not None:
+                        # Built-in collectors: record what the egress layer actually sent
+                        # (mode and clearance hosts only, never cookie values).
+                        usage_metadata = (
+                            cookie_usage.metadata()
+                            if app_session is not None
+                            else cookie_usage.clearance_metadata()
+                        )
+                        if usage_metadata:
+                            for finding in findings:
+                                finding.metadata.update(usage_metadata)
                 except (ValueError, OSError, KeyError, TypeError) as exc:
                     status, result.error_code, result.error_message = (
                         RunStatus.FAILED,
@@ -1021,7 +1040,19 @@ class JobManager:
             )
         if not targets:
             return {"targets_checked": 0, "states": {}}
-        results = await ProfileVerifier().verify_many(targets)
+        settings = get_settings()
+        with SessionLocal() as db:
+            runtime_options = get_runtime_options(db)
+        async with in_app_session(
+            settings=settings,
+            client=BrowserAgentClient(settings),
+            collector_id="profile_verification",
+            runtime_options=runtime_options,
+            audit=lambda event_type, details: JobManager._audit(
+                investigation_id, event_type, details
+            ),
+        ):
+            results = await ProfileVerifier().verify_many(targets)
         with SessionLocal.begin() as db:
             investigation = db.get(Investigation, investigation_id)
             if investigation is None:
