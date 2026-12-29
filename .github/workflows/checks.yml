@@ -21,9 +21,14 @@ jobs:
       - run: uv run --locked --extra dev ruff check .
       - run: uv run --locked --extra dev mypy app browser_agent scripts
       - name: Audit locked Python dependencies
+        # CVE-2026-137940 / GHSA-rr9w-vmjp-9cg9: Pillow ImageMath integer division
+        # and modulo can trigger a hardware exception. No fixed Pillow release
+        # exists yet (fix merged upstream in python-pillow/Pillow#10641, unreleased
+        # as of 2026-12-29) and Corvus never calls ImageMath. Drop this ignore and
+        # bump the pillow pin once a patched release ships.
         run: |
           uv export --locked --no-emit-project --extra dev --format requirements-txt --output-file "$RUNNER_TEMP/corvus-requirements.txt"
-          uv run --locked --extra dev pip-audit --strict --require-hashes -r "$RUNNER_TEMP/corvus-requirements.txt"
+          uv run --locked --extra dev pip-audit --strict --require-hashes --ignore-vuln CVE-2026-137940 --ignore-vuln GHSA-rr9w-vmjp-9cg9 -r "$RUNNER_TEMP/corvus-requirements.txt"
       - run: uv run --locked --extra dev pytest -m 'not live'
       - run: uv run --locked --extra dev pytest examples/collector-template/test_adapter.py
       - run: uv build --wheel
