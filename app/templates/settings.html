@@ -4,11 +4,26 @@
 <section class="settings-hero panel">
   <div>
     <p class="eyebrow">WORKBENCH SETTINGS</p>
-    <h1>Collector timeouts</h1>
-    <p>Set the default maximum runtime for each OSINT collector. New investigations and automatic username pivots use these values; an individual case can still override them before it starts.</p>
+    <h1>Workbench settings</h1>
+    <p>Collector runtimes, search engines, runtime behaviour and local integration credentials. Changes apply to new runs only; an individual case can still override its collector timeouts before it starts.</p>
   </div>
   <a class="button" href="/">Back to dashboard</a>
 </section>
+
+<nav class="settings-nav" aria-label="Settings sections">
+  <span>Jump to</span>
+  <a href="#timeouts">Collector timeouts</a>
+  <a href="#searxng">SearXNG engines</a>
+  <a href="#metasearch2">Metasearch2 engines</a>
+  <a href="#phone-presence">Phone presence</a>
+  <a href="#runtime">Runtime options</a>
+  <a href="#steam">Steam API</a>
+  <a href="#whatsmyname">WhatsMyName</a>
+  <a href="#companies-house">Companies House</a>
+  <a href="#abuseipdb">AbuseIPDB</a>
+  <a href="#openphish">OpenPhish</a>
+  <a href="#urlscan">URLScan</a>
+</nav>
 
 {% if saved %}<div class="notice success" role="status"><strong>Timeout defaults saved.</strong> New collector runs will use the updated values.</div>{% endif %}
 {% if reset %}<div class="notice success" role="status"><strong>Timeout defaults reset.</strong> Built-in collector values are active again.</div>{% endif %}
@@ -32,7 +47,7 @@
 {% if request.query_params.get('openphish_saved') == '1' %}<div class="notice success" role="status"><strong>OpenPhish feed saved.</strong> The authorised-feed domain correlation collector is available.</div>{% endif %}
 {% if request.query_params.get('openphish_cleared') == '1' %}<div class="notice success" role="status"><strong>OpenPhish feed cleared.</strong> OpenPhish correlation is disabled until an authorised feed is configured.</div>{% endif %}
 
-<section class="panel settings-panel">
+<section class="panel settings-panel" id="timeouts">
   <form action="/settings/tool-timeouts" method="post">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <div class="section-title">
@@ -65,7 +80,7 @@
   </form>
 </section>
 
-<section class="panel settings-panel">
+<section class="panel settings-panel" id="searxng">
   <form action="/settings/searxng-engines" method="post">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <div class="section-title">
@@ -96,7 +111,7 @@
   </form>
 </section>
 
-<section class="panel settings-panel">
+<section class="panel settings-panel" id="metasearch2">
   <form action="/settings/metasearch2-engines" method="post">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <div class="section-title">
@@ -126,7 +141,7 @@
   </form>
 </section>
 
-<section class="panel settings-panel">
+<section class="panel settings-panel" id="phone-presence">
   <form action="/settings/phone-presence-platforms" method="post">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <div class="section-title">
@@ -157,7 +172,7 @@
   </form>
 </section>
 
-<section class="panel settings-panel">
+<section class="panel settings-panel" id="runtime">
   <form action="/settings/runtime-options" method="post">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <div class="section-title">
@@ -220,7 +235,7 @@
   </form>
 </section>
 
-<section class="panel settings-panel">
+<section class="panel settings-panel" id="steam">
   <form action="/settings/steam-api-key" method="post" autocomplete="off">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <div class="section-title">
@@ -241,7 +256,7 @@
   </form>
 </section>
 
-<section class="panel settings-panel">
+<section class="panel settings-panel" id="whatsmyname">
   <div class="section-title">
     <div><p class="eyebrow">DATASET COVERAGE</p><h2>WhatsMyName</h2></div>
     {% if wmn_summary %}<span class="count-label">{{ wmn_summary.site_count }} sites</span>{% endif %}
@@ -266,7 +281,7 @@
   </form>
 </section>
 
-<section class="panel settings-panel">
+<section class="panel settings-panel" id="companies-house">
   <form action="/settings/companies-house-api-key" method="post" autocomplete="off">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <div class="section-title">
@@ -279,7 +294,7 @@
   </form>
 </section>
 
-<section class="panel settings-panel">
+<section class="panel settings-panel" id="abuseipdb">
   <form action="/settings/abuseipdb-api-key" method="post" autocomplete="off">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <div class="section-title"><div><p class="eyebrow">IP REPUTATION</p><h2>AbuseIPDB API</h2></div><span class="badge {{ 'found' if abuseipdb_configured else 'unknown' }}">{{ 'configured' if abuseipdb_configured else 'disabled' }}</span></div>
@@ -289,7 +304,7 @@
   </form>
 </section>
 
-<section class="panel settings-panel">
+<section class="panel settings-panel" id="openphish">
   <form action="/settings/openphish-feed" method="post" autocomplete="off">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <div class="section-title"><div><p class="eyebrow">PHISHING INTELLIGENCE</p><h2>OpenPhish authorised feed</h2></div><span class="badge {{ 'found' if openphish_configured else 'unknown' }}">{{ 'configured' if openphish_configured else 'disabled' }}</span></div>
@@ -299,7 +314,7 @@
   </form>
 </section>
 
-<section class="panel settings-panel">
+<section class="panel settings-panel" id="urlscan">
   <form action="/settings/urlscan-api-key" method="post">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <div class="section-title">

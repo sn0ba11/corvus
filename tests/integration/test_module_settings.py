@@ -98,3 +98,19 @@ def test_module_settings_page_and_routes_persist() -> None:
                 setting = db.get(ApplicationSetting, key)
                 if setting is not None:
                     db.delete(setting)
+
+
+def test_settings_section_nav_targets_exist() -> None:
+    Base.metadata.create_all(engine)
+    with TestClient(app) as client:
+        page = client.get("/settings")
+        assert page.status_code == 200
+        # The page is one long stack of sections; a jump nav must let an
+        # operator reach any of them without scrolling past the rest.
+        assert 'class="settings-nav"' in page.text
+        anchors = re.findall(r'class="settings-nav"[^>]*>(.*?)</nav>', page.text, re.S)
+        assert anchors, "settings section nav was not rendered"
+        targets = re.findall(r'href="#([a-z0-9-]+)"', anchors[0])
+        assert len(targets) >= 10
+        for target in targets:
+            assert f'id="{target}"' in page.text, f"settings nav points at missing #{target}"
